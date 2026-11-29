@@ -1,0 +1,21 @@
+---
+class: standard
+completed: 2026-11-29T06:09:00Z
+created: 2026-11-29T05:33:24Z
+id: 72
+priority: high
+started: 2026-11-29T05:33:30Z
+status: done
+tags:
+- release
+- 0.2.0
+title: '0.2.0 merge-ready: rebase on main, release doc through publish.yml, stamp
+  0.2.0'
+updated: 2026-11-29T06:09:00Z
+---
+
+Hub brief 2026-11-29 (agent-developer k14). Rebase next-0.2.0 onto origin/main 6d8c9ff (v0.1.1: publish.yml, Changes 0.1.1), check V1-V4 of the hub review, rewrite docs/release-0.2.0.md for the publish.yml path (stamp, merge, CI green, tag v0.2.0 -> workflow publishes), stamp 0.2.0, PR CI green, both reviewers approve. No merge, no tag, no npm.
+
+Rebased on origin/main 6d8c9ff (263a5dd dropped, main's publish.yml kept, card k73), docs 5724bfd, stamp 66f39d6 (re-cut from 3d214cd after Windows flake k74). PR CI 46231299233 on 66f39d6: 23/23 green. getty-bun-reviewer and getty-bun-windows-reviewer approved (content of 3d214cd; 66f39d6 differs only in the Changes stamp time). V1-V4 verified done.
+
+2026-11-29 06:08 Commits 5724bfd (docs/release-0.2.0.md: release 0.2.0 through publish.yml) and 66f39d6 (Stamp 0.2.0) on origin/next-0.2.0. PR CI 46231299233 on 66f39d6: 23/23 green. getty-bun-reviewer and getty-bun-windows-reviewer approved. No merge, no tag, no npm.
