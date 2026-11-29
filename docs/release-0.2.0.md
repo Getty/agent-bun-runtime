@@ -1,14 +1,16 @@
 # Release checklist: 0.2.0
 
-The second release of `@getty/agent-bun-runtime` and of the consumer skills in `skills/`:
+The release after 0.1.1 of `@getty/agent-bun-runtime` and of the consumer skills in `skills/`:
 what skilletor, loadguard and agent-irc need to move onto getty-bun (`docs/plan.md`,
 "Release 0.2.0"; [ADR 0010](adr/0010-claude-code-on-windows-cmd-polyglot.md),
 [ADR 0011](adr/0011-release-0.2.0-interface.md)). Built on branch `next-0.2.0` (hub card
 `agent-developer k14`). Nothing here is done by an agent without the owner's explicit go:
 the merge into `main`, the tag, the GitHub release and npm are behind the publish gate.
 
-0.2.0 is the first release published by the workflow `.github/workflows/publish.yml`
-(trusted publishing, card `k58`), not by hand.
+0.2.0 is published by the workflow `.github/workflows/publish.yml` (trusted publishing),
+not by hand: a pushed tag `v0.2.0` starts it. The workflow and the trusted publisher on
+npm exist since 0.1.1 (tag `v0.1.1` on `6d8c9ff`, publish run 46110761011), so this
+release sets nothing up.
 
 ## Before the merge
 
@@ -40,42 +42,46 @@ without Bun, the harness Bun `.dev/harness/bun` (team skill `getty-bun-core`).
    `F3DCC08A8572C0749B3E18888EAB4D40A7B22B59`, the check recorded in
    `bootstrap/README.md`).
 
-## Release (owner)
+## Release
 
-The same steps as [release-0.1.0.md](release-0.1.0.md), "Release (owner)", with these
-differences:
+The stamp is part of the branch, so `main` gets it with the merge and the tag can follow
+the merge directly. Who does what: the agents on the branch (steps 1 and 2), Getty
+(step 3), cai-admin (step 5); nobody publishes by hand.
 
-1. **Stamp commit**, on `main` through a reviewed PR, as for 0.1.0: `package.json`
-   `"version": "0.2.0"`; `Changes`: `{{$NEXT}}` becomes the version line
-   (`printf '%-9s %s' 0.2.0 "$(date -u '+%F %TZ')"`), a new `{{$NEXT}}` above it; the
-   status paragraphs of `README.md` and `docs/plan.md` name where `next-0.2.0` landed and
-   its two green CI runs (pull request and `main`), by the rule in release-0.1.0.md; the
-   example `"ref": "v0.2.0"` in the skills stays as it is. A separate task, as for 0.1.0.
-2. **Merge fast-forward and tag** exactly the stamp commit, `git tag -a v0.2.0 -m "0.2.0"`,
-   after the push CI on `main` is green on it, as for 0.1.0, but create the tag **locally
-   only**: pushing it starts `publish.yml`, which fails until npm knows the workflow
-   (step 3.2). The tag is pushed in step 3.3.
-3. **Publish through the workflow**, not by hand. In this order (release-0.1.0.md,
-   "After the release"; npm CLI 11.5.1 or later and Node 22.14.0 or later, which the
-   workflow checks):
-   1. `publish.yml` is on `main` (it lands with the merge of `next-0.2.0`; the hub
-      pushed its commit because the deploy key may not push workflows).
-   2. Getty adds the trusted publisher on npm for `@getty/agent-bun-runtime`: repository
-      `Getty/agent-bun-runtime`, workflow file name `publish.yml`, no environment, and
-      direct `npm publish` switched on as an allowed action.
-   3. Within 2 days of that configuration, push the tag `v0.2.0` (created in step 2). If
-      the publish job fails, re-run it within the same 2 days. The workflow runs only
-      for a pushed `v*` tag whose commit is on `origin/main` and whose name equals
-      `v<package.json version>`; it builds and tests with Bun 1.4.5, packs, and publishes
-      that tarball with provenance. A configuration without a successful publish within 2
-      days expires.
-   4. Then, under the package's publishing access, require two-factor authentication and
-      disallow tokens.
-4. **Check:** `npm view @getty/agent-bun-runtime@0.2.0 dist.tarball` and the provenance
-   on the package page; install it into a scratch consumer, bundle and run one hook
-   through a starter.
-5. **GitHub release** for `v0.2.0` with the `Changes` entry, naming the tagged commit and
-   the green push CI run on it.
+1. **Stamp commit**, the last commit on `next-0.2.0`, after "Before the merge":
+   - `package.json`: `"version": "0.2.0"`.
+   - `Changes`: `{{$NEXT}}` becomes the version line in the house format,
+     `printf '%-9s %s' 0.2.0 "$(date -u '+%F %TZ')"` (the UTC time of the stamp commit);
+     a new `{{$NEXT}}` and a blank line above it. The 0.1.1 entry below stays unchanged.
+   - The status paragraphs of `README.md` (above "The SDK", it ships in the tarball) and
+     `docs/plan.md` say that release 0.2.0 lands through PR 6. They cite no CI run: the
+     runs of the merge commit do not exist before the merge, and a line that cites a gate
+     names both runs (release-0.1.0.md, step 1). The GitHub release names the runs
+     (step 7). The README's skilletor example takes `"ref": "v0.2.0"`, like the skills.
+2. **Pull request CI green on the stamp commit**, every job of every leg, and both
+   reviewers approved that head ("Before the merge", steps 1 and 2).
+3. **Merge** PR 6 into `main` (Getty), with a merge commit, as PR 7 did for 0.1.1. The
+   merge commit is the commit that gets tagged.
+4. **Push CI on `main`** on the merge commit: every job green.
+5. **Tag and push** (cai-admin): `git tag -a v0.2.0 -m "0.2.0" <merge commit>` and
+   `git push origin v0.2.0`. The tag is the go for the publish, and it pins the SDK source
+   **and** the skills (`"ref": "v0.2.0"`, `"path": "skills"`).
+6. **The workflow publishes.** `publish.yml` runs on the pushed tag only. It checks that
+   the tag equals `v<package.json version>` and that `Changes` has a stamped entry for
+   that version, builds the tarball with Bun 1.4.5 (`bun install --frozen-lockfile`, `bun
+   pm pack`), fails if it holds `src/`, `test/` or `bunfig.toml`, and publishes exactly
+   that tarball with `npm publish --access public` through OIDC: no token, provenance
+   attached by npm. A failed publish job is re-run from the same tag.
+7. **Check and announce:** the publish run is green;
+   `npm view @getty/agent-bun-runtime@0.2.0 dist.tarball` answers, the package page shows
+   the provenance; install it into a scratch consumer, bundle and run one hook through a
+   starter. Then the GitHub release for `v0.2.0` with the `Changes` entry, naming the
+   tagged commit, the green pull request run, the green push CI run on `main` and the
+   publish run.
+
+Not part of this release: a GitHub environment with a reviewer in front of the publish
+job. Getty decided to add it after the consumers' move; until then the tag is the only
+gate.
 
 ## For consumers: from `v0.1.0` to `v0.2.0`
 

@@ -416,8 +416,9 @@ detached long-lived children (session, nice, file descriptors, RSS) in
 `dependencies-and-execution.md`; 12. `k47` and `k48`.
 
 **Repository.** 13. `k43`; 14. the publish workflow for trusted publishing (npm CLI
-11.5.1 or later, Node 22.14.0 or later; 0.2.0 is its first publish, in the order of
-[release-0.1.0.md](release-0.1.0.md), "After the release"); 15.
+11.5.1 or later, Node 22.14.0 or later, in the order of
+[release-0.1.0.md](release-0.1.0.md), "After the release"): landed on `main` before
+0.2.0, with 0.1.1 as its first publish; 0.2.0 takes it from there; 15.
 [release-0.2.0.md](release-0.2.0.md) with the consumers' move from `v0.1.0`.
 
 **Rework after the hub review** (2026-11-27, hub card `agent-developer k14`, review
