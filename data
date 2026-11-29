@@ -1,0 +1,18 @@
+---
+class: standard
+created: 2026-11-29T05:48:38Z
+id: 74
+priority: medium
+status: backlog
+tags:
+- test
+- windows
+- flake
+title: 'Bootstrap suite: EBUSY on sandbox cleanup in hostile-cwd.test.ts on Windows
+  PowerShell 5.1'
+updated: 2026-11-29T05:56:21Z
+---
+
+CI run 46229888328 (pull_request, 3d214cd, docs and stamp only), job 141243173212 "scenarios (windows powershell)": afterEach rm of %TEMP%\getty-bun-test-* failed with EBUSY at bootstrap/test/hostile-cwd.test.ts:254 despite maxRetries 10 / retryDelay 200. All other 22 jobs green; the same test passed on 5ac9528 (46058085048) and 019173f content. Likely a child still holding the directory (see harness.ts killTree note, CI 45579886904, k13). Find which spawn in hostile-cwd leaves a process or handle behind.
+
+Windows reviewer (k72 review): no assertion failed, no timeout kill; only loaderAttack (hostile-cwd.test.ts:268) fills the mine list, so a k40 test failed. Likely holder: Defender scanning the just-run slot bun.exe, second guess the image of an exited bun.exe. The mine hook (hostile-cwd.test.ts:252-255) deletes sb.tmp that sandbox() already tracks (harness.ts:447) but throws where cleanupAll logs and swallows: decide fail-everywhere-with-path or log-everywhere. Unchecked: whether Bun 1.4.5 fs.promises.rm honours maxRetries/retryDelay. Real-host question (Defender hold on a fresh bun.exe, duration) is a windows-developer card via the hub.
