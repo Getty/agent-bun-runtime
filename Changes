@@ -1,6 +1,8 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.2.0     2026-11-29 05:56:40Z
   - Linux x64: the starter takes the slot that already exists, linux-x64
     first, then linux-x64-baseline, and detects the CPU only when neither
     is installed.

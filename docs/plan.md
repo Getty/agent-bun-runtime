@@ -9,7 +9,9 @@ is complete: merged into `main` at `4f9c556` (PR 3) and `b577af7` (PR 4), gate g
 CI runs 45907098883 (pull request) and 45908923306 (`main`), and released as 0.1.0 (tag
 `v0.1.0`, npm). Release 0.2.0 (what skilletor, loadguard and agent-irc need, section
 "Release 0.2.0" below, [ADR 0010](adr/0010-claude-code-on-windows-cmd-polyglot.md) and
-[ADR 0011](adr/0011-release-0.2.0-interface.md)) is being built on branch `next-0.2.0`.
+[ADR 0011](adr/0011-release-0.2.0-interface.md)) is complete on branch `next-0.2.0`:
+it lands in `main` through PR 6 and is released as 0.2.0 (tag `v0.2.0`, npm through
+`publish.yml`, [release-0.2.0.md](release-0.2.0.md)).
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below

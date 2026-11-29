@@ -21,7 +21,7 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
     "sources": {
       "agent-bun-runtime": {
         "git": "https://github.com/Getty/agent-bun-runtime",
-        "ref": "v0.1.0",
+        "ref": "v0.2.0",
         "path": "skills"
       }
     },
@@ -45,7 +45,12 @@ consumer skills, release preparation for 0.1.0,
 [ADR 0009](docs/adr/0009-first-release-claude-code-and-consumer-skills.md)) is merged
 into `main` at `4f9c556` (PR 3), the last fixes before the release at `b577af7` (PR 4).
 Released: 0.1.0, tag `v0.1.0`, on npm as `@getty/agent-bun-runtime`; the release steps
-are in [docs/release-0.1.0.md](docs/release-0.1.0.md). Plan and phases:
+are in [docs/release-0.1.0.md](docs/release-0.1.0.md). 0.1.1 added the publish workflow.
+Release 0.2.0 (macOS, `run-ready`, `run-mcp`, the `.cmd` polyglot for Claude Code on
+Windows, [ADR 0010](docs/adr/0010-claude-code-on-windows-cmd-polyglot.md),
+[ADR 0011](docs/adr/0011-release-0.2.0-interface.md)) lands in `main` through PR 6 and is
+published by the workflow on tag `v0.2.0`; the release steps are in
+[docs/release-0.2.0.md](docs/release-0.2.0.md). Plan and phases:
 [docs/plan.md](docs/plan.md).
 
 ## The SDK: `@getty/agent-bun-runtime`
