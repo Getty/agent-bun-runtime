@@ -1,0 +1,29 @@
+---
+claimed_at: 2026-11-30T05:24:49Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-11-30T05:24:49Z
+created: 2026-11-30T04:54:03Z
+id: 75
+priority: high
+started: 2026-11-30T05:10:42Z
+status: done
+tags:
+- sdk
+- claude-code
+- 0.2.1
+title: 'claude-code codec: compaction-instructions on PreCompact, add-context on PostToolBatch
+  (0.2.1, ruler N1/N2)'
+updated: 2026-11-30T05:24:49Z
+---
+
+ruler needs two outputs the claude-code codec cannot write (ruler plan report section 5, N1/N2; Getty R1 (b): ship as 0.2.1).
+N1: new effect compaction-instructions {kind, text}: plain text on stdout of PreCompact, appended by Claude Code to the summary instructions (measured by ruler, measurement 4; undocumented). Check docs and Claude Code 2.1.332 source/behavior and record how well it is evidenced.
+N2: add-context on PostToolBatch, new placement tool-batch-result.
+Both are open-union extensions (ADR 0009). Lanes: sdk-worker (effects.ts, sdk.md, SKILL.md), claude-worker (codec, claude-code.md, evidence), sdk-test-writer (tests).
+
+Research (claude-worker, 2026-11-30): both behaviors source-checked on 2.1.332 and executed in -p against an isolated home. PreCompact: trimmed stdout appended to summary instructions after the user /compact text and a blank line; stdout whose trim starts with { is parsed as hook JSON first (a valid object is appended verbatim, an invalid one fails the hook); systemMessage discarded. PostToolBatch: hookSpecificOutput.additionalContext delivered once after all tool results of the batch as a system-reminder before the next request; systemMessage shown to the user. Decision: effect compaction-instructions {kind,text} on PreCompact only and alone, codec rejects text that is blank or starts with { after trim; placement tool-batch-result for PostToolBatch, notify-user allowed there.
+
+2026-11-30 05:05 claude-worker: codec implemented (uncommitted). PreCompact and PostToolBatch are codec events. PreCompact encodes compaction-instructions alone as text+LF; it rejects text that is blank or starts with { after trim, any other effect beside it, and notify-user/add-context on PreCompact. PostToolBatch takes add-context at tool-batch-result plus notify-user. claude-code.md has a new section for each event. Codex already rejects the new kind and placement; no change there. typecheck green; bun test ./test/: 667 pass, 49 skip (gate env), 0 fail. Tests for the test-writer listed in the report.
+
+Committed as 7a9c26a on next-0.2.1 (pushed). Reviews: getty-bun-reviewer approve; getty-bun-windows-reviewer approve on condition of green Windows legs of the PR CI, pending: CI needs the pull request.
