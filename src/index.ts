@@ -4,6 +4,7 @@ export type { HookCodec } from "./codec.js";
 export type { Env, HookContext, HookInvocation, HostKind, HostSurface } from "./context.js";
 export type {
   AddContextEffect,
+  CompactionInstructionsEffect,
   ContextPlacement,
   HookEffect,
   NoDecisionEffect,

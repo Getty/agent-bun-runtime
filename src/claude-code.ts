@@ -1,33 +1,51 @@
 /**
  * The Claude Code codec: command hooks `SessionStart`, `UserPromptSubmit`, `PreToolUse`,
- * `PostToolUse` and `CwdChanged`; any other event is decoded generically.
+ * `PostToolUse`, `CwdChanged`, `PreCompact` and `PostToolBatch` (the seven events); any
+ * other event is decoded generically.
  *
- * Evidence, never a real Claude Code run from this repository (phase 2b, k36):
+ * Evidence (phase 2b, k36; `PreCompact` and `PostToolBatch` k75):
  * - **doc-checked** against the hooks reference https://code.claude.com/docs/en/hooks
- *   (markdown at https://code.claude.com/docs/en/hooks.md), fetched 2026-11-26T20:08:24Z;
- *   `hooks.md:N` is a line of that markdown.
+ *   (markdown at https://code.claude.com/docs/en/hooks.md); `hooks.md:N` is a line of that
+ *   markdown as fetched 2026-11-26T20:08:24Z for the first five events, and as fetched
+ *   2026-11-30T04:54:30Z (4452 lines) for the rows on `PreCompact`, `PostToolBatch` and
+ *   the JSON detection of stdout.
  * - **source-checked** against `@anthropic-ai/claude-code-linux-x64@2.1.332` (npm latest on
- *   2026-11-26, tarball integrity checked, never executed): `cc@N` is a byte offset into
- *   the package's `claude` binary, where the bundled, minified JavaScript is read.
- *   Minified names are quoted as they appear there.
+ *   2026-11-26, tarball integrity checked): `cc@N` is a byte offset into the package's
+ *   `claude` binary, where the bundled, minified JavaScript is read. Minified names are
+ *   quoted as they appear there.
  * - **executed** only where a row says so: loadguard's recorded payloads (loadguard k7,
- *   Claude Code 2.1.283), which the fixtures in `test/fixtures/claude-code/` reuse.
+ *   Claude Code 2.1.283), which the fixtures in `test/fixtures/claude-code/` reuse; and
+ *   for `PreCompact` and `PostToolBatch`, hand-written hooks (not this codec) under Claude
+ *   Code 2.1.332 in `-p` against an isolated home, Linux x64, 2026-11-30 (k75), whose
+ *   binary is byte-identical to the source-checked one.
  */
 import { decodeGenericEvent, defineCodec, type HookCodec } from "./codec.js";
 import { createInvocation, type HookInvocation } from "./context.js";
 import type { ContextPlacement, HookEffect, ToolInputEffect, ToolPermissionEffect } from "./effects.js";
 import { AgentRuntimeError } from "./errors.js";
 
-type ClaudeCodeEvent = "SessionStart" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "CwdChanged";
+type ClaudeCodeEvent =
+  | "SessionStart"
+  | "UserPromptSubmit"
+  | "PreToolUse"
+  | "PostToolUse"
+  | "CwdChanged"
+  | "PreCompact"
+  | "PostToolBatch";
 
 interface EventRule {
   /** The one placement Claude Code delivers `additionalContext` to for this event, if any. */
   readonly placement?: ContextPlacement;
   /** True when `tool_name` and `tool_input` fill the envelope's `tool`. */
   readonly tool?: true;
+  /**
+   * True when stdout is plain text for the compaction summary (`PreCompact`): only
+   * `compaction-instructions` encodes, and only alone.
+   */
+  readonly instructions?: true;
 }
 
-// For the five events, the decoder checks only the keys it lifts into the envelope
+// For the seven events, the decoder checks only the keys it lifts into the envelope
 // (ADR 0009): `session_id` and `cwd`, which every event carries (the SDK's hook input
 // base schema, cc@331043635: strings; filled by the builder `Sh`, cc@345560895, which
 // writes an absent value as `undefined`, left out by JSON.stringify), and, on the two
@@ -73,6 +91,28 @@ const EVENTS: Readonly<Record<ClaudeCodeEvent, EventRule>> = {
   // only watchPaths, which the vocabulary lacks. Only `no-decision` and the top-level
   // `notify-user` encode (hooks.md:3222); old_cwd and new_cwd stay in `native.input`.
   CwdChanged: {},
+  // Input: the common fields plus trigger (`manual`, `auto`) and custom_instructions (the
+  // /compact argument, or null), hooks.md:3502-3515; both stay unchecked in
+  // `native.input`. Matcher `manual` or `auto` (hooks.md:3489-3494). At exit 0 "stdout
+  // becomes instructions for the compaction summary" (hooks.md:842, :3517-3519), the
+  // runner `Ndt` (cc@345529392) reading the hook's trimmed text; `systemMessage` is
+  // discarded (hooks.md:3500). No placement, no `tool`; see Encode for the text rules.
+  PreCompact: {
+    instructions: true,
+  },
+  // Schema `vK` (cc@331046774): the common fields plus tool_calls, an array of {tool_name,
+  // tool_input, tool_use_id, tool_response?} (hooks.md:2537-2567), where tool_response is
+  // the serialized tool_result content the model saw. tool_calls stays unchecked in
+  // `native.input`; a batch has no one tool, so no `tool`. Built by `NSr`
+  // (cc@344150147) without a match query: no matcher, once per batch after every call
+  // has resolved, before the next model request (hooks.md:43, :315, :2533), and it can
+  // fire with an empty batch. additionalContext is "injected once before the next model
+  // call" (hooks.md:2571-2584; output schema cc@338280687): `fp` (cc@351340766) puts it
+  // after the batch's last tool_result as a `<system-reminder>` "PostToolBatch hook
+  // additional context: <text>" (renderer cc@346181184).
+  PostToolBatch: {
+    placement: "tool-batch-result",
+  },
 };
 
 const HOST = { kind: "claude-code", surface: "command-hook" } as const;
@@ -113,16 +153,17 @@ function stringField(input: Readonly<Record<string, unknown>>, key: string): str
  *   (cc@345645322 serializes with `_`, JSON.stringify at cc@328987159; written with `+"\n"`
  *   at cc@345587062); the recorded payloads end in that LF (executed, loadguard k7).
  * - Only the keys lifted into the envelope are checked (ADR 0009). `hook_event_name`
- *   missing or not a string: `HOOK_INPUT_INVALID`. For the five events, `session_id` and
+ *   missing or not a string: `HOOK_INPUT_INVALID`. For the seven events, `session_id` and
  *   `cwd`, and `tool_name` on `PreToolUse` and `PostToolUse` are optional, also where the
  *   schema requires them, since the release a host runs may differ from 2.1.332; present,
  *   they must be strings, and `null` is `HOOK_INPUT_INVALID` too (no `.nullable()` on
  *   them in the schemas, cc@331043635, cc@331045181, cc@331046105). `tool_input` may be
  *   any JSON value. Every other key (`transcript_path`, `prompt_id`, `effort`, `prompt`,
- *   `model`, `mcp_server`, `duration_ms`, `old_cwd`, ...) and every key of another event
+ *   `model`, `mcp_server`, `duration_ms`, `old_cwd`, `trigger`, `custom_instructions`,
+ *   `tool_calls`, ...) and every key of another event
  *   stays in `native.input`, unchecked: a release that changes its type must not fail
  *   every hook.
- * - A `hook_event_name` other than the five events above is decoded generically
+ * - A `hook_event_name` other than the seven events above is decoded generically
  *   (`decodeGenericEvent`: `session_id` and `cwd` when they are strings, left out
  *   otherwise, as in the Codex codec); none of its keys is checked.
  * - `session_id` becomes `hostSessionId`, `cwd` becomes `hostWorkingDirectory`. Claude
@@ -130,19 +171,59 @@ function stringField(input: Readonly<Record<string, unknown>>, key: string): str
  *   prompt, hooks.md:758, stays in `native.input`). For `PreToolUse` and `PostToolUse`,
  *   `tool` is `{ name: tool_name, input: tool_input }` when both keys are present, and
  *   absent otherwise; `tool_input` is used as sent (loadguard k7 recorded it holding only
- *   the keys the model passed).
+ *   the keys the model passed). `PreCompact` and `PostToolBatch` never have a `tool`.
+ *   A `PostToolBatch` input recorded on 2.1.332 (executed, k75) had the keys `cwd`,
+ *   `effort`, `hook_event_name`, `permission_mode`, `prompt_id`, `session_id`,
+ *   `tool_calls`, `transcript_path`, its one call `tool_name`, `tool_input`,
+ *   `tool_response` (a string) and `tool_use_id`.
  *
- * Encode: the whole list becomes one JSON object and one LF, exit 0. Top-level keys only
- * `systemMessage` and `hookSpecificOutput`; the core hands a list with at most one effect
- * of each kind and `no-decision` only alone (`validateEffects`).
+ * Encode: on every event but `PreCompact`, the whole list becomes one JSON object and one
+ * LF, exit 0. Top-level keys only `systemMessage` and `hookSpecificOutput`; the core hands
+ * a list with at most one effect of each kind and `no-decision` only alone
+ * (`validateEffects`).
  * - `no-decision`: `""` for every event. Empty stdout with exit 0 is a success that
  *   changes nothing (hooks.md:817).
- * - `notify-user` on each of the five events: top-level `systemMessage`, "Warning message
- *   shown to the user" (hooks.md:1115; universal field of the output schema `NM`,
+ * - `compaction-instructions` on `PreCompact`, alone: the text as given and one LF, no
+ *   JSON. Claude Code appends the hook's stdout to the summary instructions (hooks.md:842,
+ *   :3517-3519): `Ndt` (cc@345529392) takes `output.trim()` of each hook that succeeded
+ *   without blocking, drops an empty one, joins several hooks with a blank line, and
+ *   `Kdn` (cc@342544972) puts the result after the user's /compact text and a blank line
+ *   (manual cc@357647066, auto cc@342219778, cc@342607768); the partial compact puts it
+ *   before "User context: ..." instead (cc@342553415), a subagent's compaction drops it.
+ *   The summary prompt (`Ohe`, cc@342183150) gets "Additional Instructions:" and the
+ *   text. On a manual compaction the user sees it as "PreCompact [cmd] completed
+ *   successfully: <text>" (auto suppresses that, cc@342546261). Executed on 2.1.332 in
+ *   `-p`, Linux x64 (k75): a plain-text hook's instruction and the /compact argument both
+ *   reached the summary, the hook's first; the order "user text, blank line, hook text"
+ *   is source-checked only, and the auto-compaction paths are source-checked only, plus
+ *   ruler's measurement 4.
+ *   - Stdout whose trim starts with `{` may be read as hook JSON (hooks.md:835-837; `k8`,
+ *     cc@340850125): a valid object is appended verbatim to the instructions, its
+ *     `systemMessage` never shown, and one that looks like JSON but does not parse fails
+ *     the hook, its text lost (both executed, k75). Claude Code's rule is finer (text
+ *     starting with `{` that does not end with `}` is plain text, hooks.md:835); the
+ *     codec's is deliberately the simpler, stricter one: text whose JS `trim()` starts with
+ *     `{` is `HOOK_EFFECT_UNSUPPORTED`, as is text that is empty after `trim()` (Claude
+ *     Code drops it), any other effect beside it, and every other effect on `PreCompact`:
+ *     `notify-user` and `add-context` would need JSON, which lands verbatim in the
+ *     instructions, and `systemMessage` is discarded there (hooks.md:3500).
+ *   - Claude Code cuts the trimmed text at 10,000 characters (UTF-16 `.length`, `QDe=1e4`,
+ *     cc@330696271) and adds a marker "[PreCompact hook [cmd] output cut: ...]"
+ *     (hooks.md:3519; PreCompact is the exception to the save-to-file rule, hooks.md:1101).
+ *     The codec does not enforce or measure the cut, as with the `additionalContext` cap.
+ *   - The text is written as is: main() encodes it as UTF-8 with `TextEncoder`, which
+ *     writes an unpaired UTF-16 surrogate as U+FFFD; Claude Code's handling of that
+ *     character is not checked.
+ * - `notify-user` on each of the seven events but `PreCompact`: top-level `systemMessage`,
+ *   "Warning message shown to the user" (hooks.md:1115; universal field of the output schema `NM`,
  *   cc@338276066). The parser `rse` (cc@345564001) copies it for any event
  *   (cc@345564904); the runner `QD` (cc@345632145), which runs `SessionStart`,
  *   `UserPromptSubmit`, `PreToolUse` and `PostToolUse`, shows it as a
  *   `hook_system_message` (cc@345682277); hooks.md:1014 names it for `PreToolUse`.
+ *   On `PostToolBatch` it is not discarded (hooks.md:3500 names only `PreCompact`'s
+ *   discard) and became a `hook_system_message` beside the `additionalContext` (executed
+ *   on 2.1.332 in `-p`, Linux x64, k75; the UI renders it as "<hook> says: ...", cc@365799981, and
+ *   the model-facing renderer has no case for it; the interactive display not viewed).
  *   `CwdChanged` (runner `$3o`, cc@345534496) collects it and, in interactive sessions,
  *   shows it as a brief terminal notification that does not reach the SDK message stream
  *   (hooks.md:3222); skilletor measured on 2.1.322 that in `-p` it reached neither the
@@ -152,9 +233,12 @@ function stringField(input: Readonly<Record<string, unknown>>, key: string): str
  *   `systemMessage` goes to Claude on the next turn and is not shown (hooks.md:4301): the
  *   codec cannot see that setting, a plugin must not declare a `notify-user` hook async.
  * - `add-context` at the event's one placement (`SessionStart` session-start-input,
- *   `UserPromptSubmit` prompt-input, `PostToolUse` tool-result): `hookSpecificOutput`
+ *   `UserPromptSubmit` prompt-input, `PostToolUse` tool-result, `PostToolBatch`
+ *   tool-batch-result): `hookSpecificOutput`
  *   `{"hookEventName":"<event>","additionalContext":<text>}` (hooks.md:1167-1186; output
- *   schema `NM`, cc@338275692).
+ *   schema `NM`, cc@338275692; `PostToolBatch` hooks.md:2571-2584 of the 2026-11-30
+ *   fetch, cc@338280687). On `PostToolBatch` the model got it once, after the batch's
+ *   tool results (executed on 2.1.332 in `-p`, Linux x64, k75).
  * - `tool-permission` on `PreToolUse`: `permissionDecision` `allow`, `deny` or `ask` and,
  *   when the effect has one, `permissionDecisionReason` (hooks.md:2085-2098; enum `U_`
  *   cc@338275648, branch cc@338276422). The core requires a reason for `deny`. `allow`
@@ -182,16 +266,19 @@ function stringField(input: Readonly<Record<string, unknown>>, key: string): str
  *   (`QDe=1e4`, cc@330696271, applied by `jEe`, cc@337801045): a longer one is saved to a
  *   file in the session directory and replaced by its path and a 2,000-character preview
  *   (hooks.md:1098-1102, :1194). The codec does not enforce or measure the cap.
- * - Unpaired UTF-16 surrogates are delivered, not rejected: JSON.stringify writes them as
- *   `\u` escapes, and Claude Code parses hook stdout (`k8`, cc@340850125, then `Lhn`,
- *   cc@340849934) with `JSON.parse` (`Z`, cc@328987414), which accepts them, and checks
- *   the strings with Zod's string type, which does not look at surrogates. What later
- *   stages (the transcript, the API request) do with such a string is not checked.
+ * - In JSON output, unpaired UTF-16 surrogates are delivered, not rejected:
+ *   JSON.stringify writes them as `\u` escapes, and Claude Code parses hook stdout (`k8`,
+ *   cc@340850125, then `Lhn`, cc@340849934) with `JSON.parse` (`Z`, cc@328987414), which
+ *   accepts them, and checks the strings with Zod's string type, which does not look at
+ *   surrogates. What later stages (the transcript, the API request) do with such a string
+ *   is not checked.
  * - `HOOK_EFFECT_UNSUPPORTED` (stage `encode`) for another placement, for `add-context`
- *   on `PreToolUse` or `CwdChanged`, for `tool-permission` or `tool-input` on any event
- *   but `PreToolUse`, for `tool-input` with a `deny`, for any other effect kind, and for
- *   an event without rules every list but `[no-decision]`. One effect the event cannot
- *   deliver rejects the whole list.
+ *   on `PreToolUse`, `CwdChanged` or `PreCompact`, for `tool-permission` or `tool-input`
+ *   on any event but `PreToolUse`, for `tool-input` with a `deny`, for `notify-user` on
+ *   `PreCompact`, for `compaction-instructions` on any event but `PreCompact`, beside
+ *   another effect, or with a text that is empty or starts with `{` after `trim()`, for
+ *   any other effect kind, and for an event without rules every list but
+ *   `[no-decision]`. One effect the event cannot deliver rejects the whole list.
  */
 export const claudeCode: HookCodec = defineCodec("claude-code", {
   decode(input, { processCwd }): HookInvocation {
@@ -225,6 +312,7 @@ export const claudeCode: HookCodec = defineCodec("claude-code", {
     if (!isClaudeCodeEvent(event)) {
       throw unsupported(`the Claude Code codec has no rules for event ${JSON.stringify(event)}: only no-decision`);
     }
+    if (EVENTS[event].instructions === true) return encodeInstructions(event, effects);
     let systemMessage: string | undefined;
     let additionalContext: string | undefined;
     let permission: ToolPermissionEffect | undefined;
@@ -255,6 +343,8 @@ export const claudeCode: HookCodec = defineCodec("claude-code", {
           if (event !== "PreToolUse") throw unsupported(`Claude Code ${event} cannot deliver tool-input`);
           updatedInput = effect.input;
           break;
+        case "compaction-instructions":
+          throw unsupported(`Claude Code ${event} cannot deliver compaction-instructions, only PreCompact`);
         default: {
           // `no-decision` beside another effect, or a kind this codec does not know.
           const kind: unknown = (effect as { kind?: unknown }).kind;
@@ -280,3 +370,32 @@ export const claudeCode: HookCodec = defineCodec("claude-code", {
     return `${JSON.stringify(output)}\n`;
   },
 });
+
+/**
+ * `PreCompact`: stdout is plain text for the summary instructions, so the one effect it
+ * can carry is `compaction-instructions`, alone (see Encode above).
+ */
+function encodeInstructions(event: ClaudeCodeEvent, effects: readonly HookEffect[]): string {
+  for (const effect of effects) {
+    if (effect.kind === "compaction-instructions") continue;
+    throw unsupported(
+      `Claude Code ${event} cannot deliver effect ${JSON.stringify(effect.kind)}: its stdout is plain text for the compaction summary, where hook JSON lands verbatim, and only compaction-instructions, alone, encodes`,
+    );
+  }
+  const effect = effects[0];
+  if (effects.length !== 1 || effect?.kind !== "compaction-instructions") {
+    throw unsupported(`Claude Code ${event} cannot deliver compaction-instructions beside another effect`);
+  }
+  const trimmed = effect.text.trim();
+  if (trimmed === "") {
+    throw unsupported(
+      `Claude Code ${event} cannot deliver compaction-instructions that are only white space: Claude Code drops them`,
+    );
+  }
+  if (trimmed.startsWith("{")) {
+    throw unsupported(
+      `Claude Code ${event} cannot deliver compaction-instructions that start with "{": Claude Code may read such stdout as hook JSON`,
+    );
+  }
+  return `${effect.text}\n`;
+}

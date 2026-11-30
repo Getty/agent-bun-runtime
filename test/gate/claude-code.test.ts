@@ -58,6 +58,8 @@ const CLAUDE_CASES = [
   ["PreToolUse allow with tool-input (updatedInput)", "input/pre-tool-use.bash-probe.json", "pre-tool-use.allow.tool-input.out"],
   ["PreToolUse tool-input alone", "input/pre-tool-use.bash-probe.json", "pre-tool-use.tool-input.out"],
   ["CwdChanged notify-user", "input/cwd-changed.json", "notify-user.out"],
+  ["PreCompact compaction-instructions: plain text, outer spaces, two LFs", "input/pre-compact.manual.json", "pre-compact.compaction-instructions.untrimmed.out"],
+  ["PostToolBatch add-context and notify-user", "input/post-tool-batch.json", "post-tool-batch.add-context.notify-user.out"],
 ] as const;
 
 describe.skipIf(!GATE)(`phase 2b gate, Claude Code and Codex payloads [${H?.STARTER ?? "skipped"}]`, () => {

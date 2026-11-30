@@ -3,11 +3,17 @@ import { AgentRuntimeError } from "./errors.js";
 /**
  * Where added context reaches the model (handoff 6.2, cut to 0.1.0): the input of a new
  * session (`SessionStart`), of a subagent that is starting (`SubagentStart`), of the
- * prompt the user submitted (`UserPromptSubmit`), or the result of a tool that ran
- * (`PostToolUse`). A codec delivers a placement only for the events that support it.
- * May gain members in a minor release.
+ * prompt the user submitted (`UserPromptSubmit`), the result of a tool that ran
+ * (`PostToolUse`), or once after the results of all tool calls of a batch, before the
+ * next model request (`PostToolBatch`). A codec delivers a placement only for the events
+ * that support it. May gain members in a minor release.
  */
-export type ContextPlacement = "session-start-input" | "subagent-input" | "prompt-input" | "tool-result";
+export type ContextPlacement =
+  | "session-start-input"
+  | "subagent-input"
+  | "prompt-input"
+  | "tool-result"
+  | "tool-batch-result";
 
 /** Leave the host's normal processing unchanged. Grants nothing. */
 export interface NoDecisionEffect {
@@ -48,6 +54,16 @@ export interface NotifyUserEffect {
 }
 
 /**
+ * Instructions for the host's context compaction: the host appends `text`, a non-empty
+ * string, to the instructions for the summary. Which events deliver it, and any limit
+ * the host puts on `text`, is the codec's check, in `encode`.
+ */
+export interface CompactionInstructionsEffect {
+  readonly kind: "compaction-instructions";
+  readonly text: string;
+}
+
+/**
  * One thing a handler asks the host to do for one invocation. A handler returns one effect
  * or a list of them ({@link validateEffects}). The kinds may gain members in a minor
  * release.
@@ -57,13 +73,15 @@ export type HookEffect =
   | AddContextEffect
   | ToolPermissionEffect
   | ToolInputEffect
-  | NotifyUserEffect;
+  | NotifyUserEffect
+  | CompactionInstructionsEffect;
 
 const PLACEMENTS: readonly string[] = [
   "session-start-input",
   "subagent-input",
   "prompt-input",
   "tool-result",
+  "tool-batch-result",
 ] satisfies ContextPlacement[];
 const DECISIONS: readonly string[] = ["allow", "deny", "ask"] satisfies ToolPermissionEffect["decision"][];
 const FIELDS: Readonly<Record<HookEffect["kind"], readonly string[]>> = {
@@ -72,6 +90,7 @@ const FIELDS: Readonly<Record<HookEffect["kind"], readonly string[]>> = {
   "tool-permission": ["kind", "decision", "reason"],
   "tool-input": ["kind", "input"],
   "notify-user": ["kind", "text"],
+  "compaction-instructions": ["kind", "text"],
 };
 
 function invalid(message: string): AgentRuntimeError {
@@ -120,6 +139,9 @@ export function validateEffect(value: unknown): HookEffect {
   }
   if (kind === "notify-user" && (typeof effect.text !== "string" || effect.text === "")) {
     throw invalid("notify-user needs a non-empty string text");
+  }
+  if (kind === "compaction-instructions" && (typeof effect.text !== "string" || effect.text === "")) {
+    throw invalid("compaction-instructions needs a non-empty string text");
   }
   if (kind === "tool-permission") {
     if (typeof effect.decision !== "string") throw invalid("tool-permission needs a decision");

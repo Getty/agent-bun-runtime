@@ -1,10 +1,12 @@
-// The Claude Code codec (k36, k26, k31): decodes SessionStart, UserPromptSubmit,
-// PreToolUse, PostToolUse and CwdChanged from test/fixtures/claude-code/input/, partial/ and
-// generic/, rejects every malformed/ fixture, and encodes every row of output/effects.json
-// byte for byte through main(). The last block runs an entry as a real Bun process on pipes.
+// The Claude Code codec (k36, k26, k31, k75): decodes SessionStart, UserPromptSubmit,
+// PreToolUse, PostToolUse, CwdChanged, PreCompact and PostToolBatch from
+// test/fixtures/claude-code/input/, partial/ and generic/ (Stop), rejects every malformed/
+// fixture, and encodes every row of output/effects.json byte for byte through main(). The
+// last block runs an entry as a real Bun process on pipes.
 // Evidence for the fixtures is in their README: four recorded by loadguard k7 on Claude Code
-// 2.1.283, the rest schema-checked or synthetic; no Claude Code runs here, so this proves the
-// codec, not the host.
+// 2.1.283 (executed), pre-compact.manual.json and post-tool-batch.json re-written by hand
+// from ruler's recordings on 2.1.284 (executed, shape only), the rest schema-checked or
+// synthetic; no Claude Code runs here, so this proves the codec, not the host.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -43,12 +45,13 @@ function expectError(run: () => unknown, code: string, stage: string): AgentRunt
 const unsupported = (run: () => unknown) => expectError(run, "HOOK_EFFECT_UNSUPPORTED", "encode");
 
 type Placement = Extract<HookEffect, { kind: "add-context" }>["placement"];
-const PLACEMENTS: readonly Placement[] = ["session-start-input", "subagent-input", "prompt-input", "tool-result"];
+const PLACEMENTS: readonly Placement[] = ["session-start-input", "subagent-input", "prompt-input", "tool-result", "tool-batch-result"];
 const addContext = (placement: Placement, text = "ctx"): HookEffect => ({ kind: "add-context", text, audience: "model", placement });
 const notifyUser = (text = "note"): HookEffect => ({ kind: "notify-user", text });
 const permission = (decision: "allow" | "deny" | "ask", reason?: string): HookEffect =>
   reason === undefined ? { kind: "tool-permission", decision } : { kind: "tool-permission", decision, reason };
 const toolInput = (input: Record<string, unknown>): HookEffect => ({ kind: "tool-input", input });
+const instructions = (text = "Keep the file list."): HookEffect => ({ kind: "compaction-instructions", text });
 
 // One input fixture per event with rules, and the placement that event delivers.
 const EVENT_FIXTURE: Record<string, string> = {
@@ -57,6 +60,8 @@ const EVENT_FIXTURE: Record<string, string> = {
   PreToolUse: "input/pre-tool-use.bash.json",
   PostToolUse: "input/post-tool-use.bash.json",
   CwdChanged: "input/cwd-changed.json",
+  PreCompact: "input/pre-compact.auto.json",
+  PostToolBatch: "input/post-tool-batch.json",
 };
 const OWN_PLACEMENT: Record<string, Placement | undefined> = {
   SessionStart: "session-start-input",
@@ -64,6 +69,8 @@ const OWN_PLACEMENT: Record<string, Placement | undefined> = {
   PostToolUse: "tool-result",
   PreToolUse: undefined,
   CwdChanged: undefined,
+  PreCompact: undefined,
+  PostToolBatch: "tool-batch-result",
 };
 const EVENTS = Object.keys(EVENT_FIXTURE);
 const eventInput = (event: string) => fixture(EVENT_FIXTURE[event] as string);
@@ -196,7 +203,7 @@ describe("decode: input/", () => {
   });
 
   test("tool_name and tool_input on an event without a tool are not mapped", async () => {
-    for (const event of ["SessionStart", "UserPromptSubmit", "CwdChanged"]) {
+    for (const event of ["SessionStart", "UserPromptSubmit", "CwdChanged", "PreCompact", "PostToolBatch"]) {
       const input = { ...(await eventInput(event)), tool_name: "Bash", tool_input: { command: "ls" } };
       expect("tool" in decode(input)).toBe(false);
     }
@@ -268,8 +275,10 @@ describe("decode: generic/ and unknown events", () => {
   });
 
   test("keys of a generic event are not type-checked", async () => {
-    const input = await fixture("generic/pre-compact.json");
-    expect(decode(input).native.input.custom_instructions).toBeNull();
+    // generic/pre-compact.json moved to input/ when PreCompact became a codec event (k75); Stop
+    // keeps the claim: a key the generic decoder does not look at may hold null.
+    const input = { ...(await fixture("generic/stop.json")), last_assistant_message: null };
+    expect(decode(input).native.input.last_assistant_message).toBeNull();
     for (const value of [1, [], {}, null, true]) {
       const odd = { hook_event_name: "Stop", prompt: value, tool_name: value, transcript_path: value, source: value };
       expect(decode(odd).event.nativeName).toBe("Stop");
@@ -340,6 +349,8 @@ describe("decode: malformed/", () => {
     PreToolUse: ["session_id", "cwd", "tool_name"],
     PostToolUse: ["session_id", "cwd", "tool_name"],
     CwdChanged: ["session_id", "cwd"],
+    PreCompact: ["session_id", "cwd"],
+    PostToolBatch: ["session_id", "cwd"],
   };
   const cases = EVENTS.flatMap((event) => (LIFTED[event] as string[]).map((key) => [event, key] as const));
 
@@ -415,6 +426,8 @@ describe("decode: lenient/ and unchecked keys (ADR 0009: decoders check only wha
     PreToolUse: ["tool_use_id", "mcp_server", "permission_mode", "transcript_path"],
     PostToolUse: ["tool_use_id", "duration_ms", "mcp_server", "transcript_path"],
     CwdChanged: ["old_cwd", "new_cwd", "prompt_id", "scratchpad_dir"],
+    PreCompact: ["trigger", "custom_instructions", "prompt_id", "transcript_path"],
+    PostToolBatch: ["tool_calls", "effort", "permission_mode", "prompt_id"],
   };
   const unchecked = EVENTS.flatMap((event) => (UNCHECKED[event] as string[]).map((key) => [event, key] as const));
   const ODD = [1, true, null, [], { a: [null] }, "x"];
@@ -474,12 +487,12 @@ describe("encode: every row of output/effects.json, byte for byte through main()
   });
 
   const cases = Object.entries(rows).flatMap(([out, { event, effects }]) => {
-    const events = event === "*" ? [...EVENTS, "Stop", "PreCompact"] : Array.isArray(event) ? event : [event];
+    const events = event === "*" ? [...EVENTS, "Stop"] : Array.isArray(event) ? event : [event];
     return events.map((name) => [out, name, effects] as const);
   });
 
   test.each(cases)("%s on %s: exit 0 and the .out bytes", async (out, event, effects) => {
-    const path = EVENT_FIXTURE[event] ?? (event === "Stop" ? "generic/stop.json" : "generic/pre-compact.json");
+    const path = EVENT_FIXTURE[event] ?? "generic/stop.json";
     const want = await fixtureBytes(`output/${out}`);
     const result = await runMain(await fixtureBytes(path), () => effects);
     expect(result).toEqual({ code: 0, stdout: want.length === 0 ? [] : [want], stderr: [] });
@@ -502,8 +515,9 @@ describe("encode: every row of output/effects.json, byte for byte through main()
     expect(bare.stdout).toEqual([await fixtureBytes("output/pre-tool-use.deny.out")]);
   });
 
-  test("every non-empty output is one JSON object ending in exactly one LF", async () => {
-    for (const out of outFiles) {
+  test("every non-empty output but PreCompact's is one JSON object ending in exactly one LF", async () => {
+    // PreCompact's stdout is plain text for the compaction summary (the .out files named pre-compact.*)
+    for (const out of outFiles.filter((name) => !name.startsWith("pre-compact."))) {
       const bytes = await fixtureBytes(`output/${out}`);
       if (bytes.length === 0) continue;
       const text = new TextDecoder().decode(bytes);
@@ -545,7 +559,7 @@ describe("encode: the fixed key order, whatever the order of the list", () => {
   });
 
   test("add-context with notify-user on each placement: systemMessage first, then hookSpecificOutput, either order", async () => {
-    for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse"]) {
+    for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolBatch"]) {
       const placement = OWN_PLACEMENT[event] as Placement;
       const want = `${JSON.stringify({ systemMessage: "hello", hookSpecificOutput: { hookEventName: event, additionalContext: "ctx" } })}\n`;
       const input = await eventInput(event);
@@ -623,8 +637,8 @@ describe("encode: what an event cannot deliver is HOOK_EFFECT_UNSUPPORTED", () =
     }
   });
 
-  test("add-context on PreToolUse and CwdChanged at any placement", () => {
-    for (const event of ["PreToolUse", "CwdChanged"]) {
+  test("add-context on PreToolUse, CwdChanged and PreCompact at any placement", () => {
+    for (const event of ["PreToolUse", "CwdChanged", "PreCompact"]) {
       for (const placement of PLACEMENTS) unsupported(() => encode([addContext(placement)], fixtureOf(event)));
     }
   });
@@ -686,7 +700,7 @@ describe("encode: unpaired surrogates are delivered, not rejected (unlike Codex)
   const LONE = ["\uD800", "a\uDC00b", "\uDE80\uD83D", "x\uD83D"];
 
   test("in add-context text, at each placement", () => {
-    for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse"]) {
+    for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolBatch"]) {
       for (const text of LONE) {
         const out = encode([addContext(OWN_PLACEMENT[event] as Placement, text)], fixtureOf(event));
         expect(out).toContain("\\ud");
@@ -709,6 +723,178 @@ describe("encode: unpaired surrogates are delivered, not rejected (unlike Codex)
     const want = new TextDecoder().decode(await fixtureBytes("output/post-tool-use.add-context.lone-surrogate.out"));
     expect(want).toContain("\\ud800");
     expect(encode([addContext("tool-result", "lone \ud800 surrogate")], fixtureOf("PostToolUse"))).toBe(want);
+  });
+});
+
+describe("PreCompact (k75): stdout is plain text for the compaction summary", () => {
+  const pre = () => fixtureOf("PreCompact");
+
+  test("compaction-instructions alone: the text and one LF, not JSON", () => {
+    expect(encode([instructions("Keep the file list.")], pre())).toBe("Keep the file list.\n");
+  });
+
+  test("the text is not trimmed: outer white space is kept, then one LF", () => {
+    expect(encode([instructions("  Keep \n")], pre())).toBe("  Keep \n\n");
+  });
+
+  test("the manual and the auto input encode alike (trigger is not read)", async () => {
+    const manual = await fixture("input/pre-compact.manual.json");
+    expect(encode([instructions()], manual)).toBe(encode([instructions()], pre()));
+  });
+
+  test("multi-line and non-ASCII text is written as is", () => {
+    expect(encode([instructions("a\nb: Grüße, 𝄞 [x]\n")], pre())).toBe("a\nb: Grüße, 𝄞 [x]\n\n");
+  });
+
+  test("no-decision is empty, as on every event", () => {
+    expect(encode([{ kind: "no-decision" }], pre())).toBe("");
+  });
+
+  test.each([" \n\t", "\n {x}", "{", '{"a":1}', " ﻿{ok}"])(
+    "text %j is white space or starts with { after trim: HOOK_EFFECT_UNSUPPORTED",
+    (text) => {
+      unsupported(() => encode([instructions(text)], pre()));
+    },
+  );
+
+  test("a { rejection names the reason; a { inside the text is fine", () => {
+    expect(unsupported(() => encode([instructions("{x}")], pre())).message).toContain("{");
+    expect(encode([instructions("see {x}")], pre())).toBe("see {x}\n");
+  });
+
+  test("compaction-instructions beside notify-user, in either order, is unsupported", () => {
+    unsupported(() => encode([instructions(), notifyUser()], pre()));
+    unsupported(() => encode([notifyUser(), instructions()], pre()));
+  });
+
+  test("every other effect alone is unsupported: notify-user, add-context at tool-result and at tool-batch-result", () => {
+    unsupported(() => encode([notifyUser()], pre()));
+    unsupported(() => encode([addContext("tool-result")], pre()));
+    unsupported(() => encode([addContext("tool-batch-result")], pre()));
+  });
+
+  test("an unpaired surrogate through main() is written as U+FFFD (ef bf bd), exit 0", async () => {
+    const result = await runMain(await fixtureBytes(EVENT_FIXTURE.PreCompact as string), () => instructions("a\ud800b"));
+    expect(result.code).toBe(0);
+    expect(result.stderr).toEqual([]);
+    expect(result.stdout).toEqual([new Uint8Array([0x61, 0xef, 0xbf, 0xbd, 0x62, 0x0a])]);
+  });
+
+  test("an unsupported text through main(): exit 1, nothing on stdout, one HOOK_EFFECT_UNSUPPORTED line; closed: exit 2", async () => {
+    const bytes = await fixtureBytes(EVENT_FIXTURE.PreCompact as string);
+    const open = await runMain(bytes, () => instructions("{x}"));
+    expect(open.code).toBe(1);
+    expect(open.stdout).toEqual([]);
+    expect(open.stderr).toHaveLength(1);
+    expect(open.stderr[0]).toStartWith("agent-bun-runtime: HOOK_EFFECT_UNSUPPORTED: ");
+    expect(await runMain(bytes, () => instructions("{x}"), "closed")).toEqual({ ...open, code: 2 });
+  });
+
+  test("the core's blank-but-non-empty text reaches the codec, which refuses it; the empty text never does", async () => {
+    const bytes = await fixtureBytes(EVENT_FIXTURE.PreCompact as string);
+    const blank = await runMain(bytes, () => instructions("   "));
+    expect(blank.stderr[0]).toStartWith("agent-bun-runtime: HOOK_EFFECT_UNSUPPORTED: ");
+    const empty = await runMain(bytes, () => instructions(""));
+    expect(empty.stderr[0]).toStartWith("agent-bun-runtime: HOOK_EFFECT_INVALID: ");
+  });
+
+  test("decode: trigger and custom_instructions of any type stay in native.input unchecked; no tool", async () => {
+    const base = await fixture("input/pre-compact.manual.json");
+    for (const value of [1, true, null, [], { a: [null] }, "x"]) {
+      for (const key of ["trigger", "custom_instructions"]) {
+        const input = { ...base, [key]: value };
+        const invocation = decode(input);
+        expect(invocation.native.input[key]).toStrictEqual(value);
+        expect("tool" in invocation).toBe(false);
+      }
+    }
+    expect(decode(await fixture("input/pre-compact.auto.json")).native.input.custom_instructions).toBeNull();
+    expect(decode(base).native.input.custom_instructions).toBe("keep the file names");
+  });
+
+  test("decode: a session_id that is not a string is HOOK_INPUT_INVALID", async () => {
+    const error = expectError(() => decode({ ...(pre()), session_id: 5 }), "HOOK_INPUT_INVALID", "decode");
+    expect(error.message).toContain("session_id");
+    expect(error.message).toContain("PreCompact");
+  });
+
+  test("compaction-instructions on each of the other events (the original five, PostToolBatch, and Stop) is unsupported", async () => {
+    for (const event of EVENTS.filter((name) => name !== "PreCompact")) {
+      const error = unsupported(() => encode([instructions()], fixtureOf(event)));
+      expect(error.message).toContain(event);
+    }
+    unsupported(() => encode([instructions()], JSON.parse(readFileSync(join(FIXTURES, "generic/stop.json"), "utf8")) as Input));
+  });
+});
+
+describe("PostToolBatch (k75): add-context at tool-batch-result, notify-user, no tool", () => {
+  const batch = () => fixtureOf("PostToolBatch");
+  const ctx = '{"hookSpecificOutput":{"hookEventName":"PostToolBatch","additionalContext":"ctx"}}\n';
+
+  test("add-context at tool-batch-result: hookSpecificOutput with hookEventName PostToolBatch", () => {
+    expect(encode([addContext("tool-batch-result", "ctx")], batch())).toBe(ctx);
+  });
+
+  test("add-context with notify-user, either order: systemMessage first", () => {
+    const want = '{"systemMessage":"hi","hookSpecificOutput":{"hookEventName":"PostToolBatch","additionalContext":"ctx"}}\n';
+    expect(encode([addContext("tool-batch-result", "ctx"), notifyUser("hi")], batch())).toBe(want);
+    expect(encode([notifyUser("hi"), addContext("tool-batch-result", "ctx")], batch())).toBe(want);
+  });
+
+  test("notify-user alone: systemMessage only", () => {
+    expect(encode([notifyUser("hi")], batch())).toBe('{"systemMessage":"hi"}\n');
+  });
+
+  test("no-decision is empty", () => {
+    expect(encode([{ kind: "no-decision" }], batch())).toBe("");
+  });
+
+  test.each(["session-start-input", "subagent-input", "prompt-input", "tool-result"] as const)(
+    "add-context at %s is unsupported: only tool-batch-result is the batch's placement",
+    (placement) => {
+      const error = unsupported(() => encode([addContext(placement)], batch()));
+      expect(error.message).toContain("tool-batch-result");
+    },
+  );
+
+  test("compaction-instructions, tool-permission and tool-input are unsupported", () => {
+    unsupported(() => encode([instructions()], batch()));
+    unsupported(() => encode([permission("allow")], batch()));
+    unsupported(() => encode([permission("deny", "no")], batch()));
+    unsupported(() => encode([toolInput({ command: "ls" })], batch()));
+    unsupported(() => encode([notifyUser(), instructions()], batch()));
+  });
+
+  test("PostToolUse does not take tool-batch-result: the placement belongs to the batch", async () => {
+    const error = unsupported(() => encode([addContext("tool-batch-result")], fixtureOf("PostToolUse")));
+    expect(error.message).toContain("tool-result");
+  });
+
+  test("decode: the envelope has no tool, whatever tool_calls holds; tool_calls stays native", async () => {
+    const input = await fixture("input/post-tool-batch.json");
+    const invocation = decode(input);
+    expect("tool" in invocation).toBe(false);
+    expect(invocation.native.input.tool_calls).toBe(input.tool_calls);
+    for (const value of ["x", null, 5, [], {}]) {
+      const odd = { ...input, tool_calls: value };
+      expect("tool" in decode(odd)).toBe(false);
+      expect(decode(odd).native.input.tool_calls).toStrictEqual(value);
+    }
+    // a batch has no one tool: tool_name and tool_input, if present, are not lifted
+    const withTool = { ...input, tool_name: "Bash", tool_input: { command: "ls" } };
+    expect("tool" in decode(withTool)).toBe(false);
+    expect(decode(withTool).native.input.tool_name).toBe("Bash");
+  });
+
+  test("decode: an empty batch is accepted", async () => {
+    expect(decode({ ...(await fixture("input/post-tool-batch.json")), tool_calls: [] }).event.nativeName).toBe("PostToolBatch");
+  });
+
+  test("decode: a cwd that is null is HOOK_INPUT_INVALID", async () => {
+    const input = { ...(await fixture("input/post-tool-batch.json")), cwd: null };
+    const error = expectError(() => decode(input), "HOOK_INPUT_INVALID", "decode");
+    expect(error.message).toContain("cwd");
+    expect(error.message).toContain("PostToolBatch");
   });
 });
 
@@ -820,6 +1006,8 @@ describe("end to end: an entry on main({ codec: claudeCode, handler }) through a
     ["pre-tool-use.deny.out", "input/pre-tool-use.mcp-subagent.json"],
     ["post-tool-use.add-context.out", "input/post-tool-use.bash.json"],
     ["no-decision.out", "input/cwd-changed.json"],
+    ["pre-compact.compaction-instructions.untrimmed.out", "input/pre-compact.manual.json"],
+    ["post-tool-batch.add-context.notify-user.out", "input/post-tool-batch.json"],
   ];
 
   test.each(e2e)("%s on %s: exit 0, stdout is the .out file", async (out, path) => {

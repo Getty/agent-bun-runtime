@@ -10,7 +10,11 @@
   "pre-tool-use.ask-no-reason.out": { "event": "PreToolUse", "effects": [{ "kind": "tool-permission", "decision": "ask" }] },
   "pre-tool-use.tool-input.out": { "event": "PreToolUse", "effects": [{ "kind": "tool-input", "input": { "command": "echo LOADGUARD_PROBE_B" } }] },
   "session-start.add-context.notify-user.out": { "event": "SessionStart", "effects": [{ "kind": "notify-user", "text": "Resuming costs about $0.42 — \"cache\" expired" }, { "kind": "add-context", "text": "Branch: main\nRules: \"quoted\", back\\slash, tab\there, Grüße, 𝄞", "audience": "model", "placement": "session-start-input" }] },
-  "notify-user.out": { "event": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "CwdChanged"], "effects": [{ "kind": "notify-user", "text": "Synced 2 skills in /home/dev/project" }] },
+  "notify-user.out": { "event": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "CwdChanged", "PostToolBatch"], "effects": [{ "kind": "notify-user", "text": "Synced 2 skills in /home/dev/project" }] },
   "pre-tool-use.allow.tool-input.out": { "event": "PreToolUse", "effects": [{ "kind": "tool-input", "input": { "command": "npm test -- --run" } }, { "kind": "tool-permission", "decision": "allow", "reason": "rewritten to a non-watching test run" }] },
+  "post-tool-batch.add-context.out": { "event": "PostToolBatch", "effects": [{ "kind": "add-context", "text": "Branch: main\nRules: \"quoted\", back\\slash, tab\there, Grüße, 𝄞", "audience": "model", "placement": "tool-batch-result" }] },
+  "post-tool-batch.add-context.notify-user.out": { "event": "PostToolBatch", "effects": [{ "kind": "notify-user", "text": "Resuming costs about $0.42 — \"cache\" expired" }, { "kind": "add-context", "text": "Branch: main\nRules: \"quoted\", back\\slash, tab\there, Grüße, 𝄞", "audience": "model", "placement": "tool-batch-result" }] },
+  "pre-compact.compaction-instructions.out": { "event": "PreCompact", "effects": [{ "kind": "compaction-instructions", "text": "Keep the file list." }] },
+  "pre-compact.compaction-instructions.untrimmed.out": { "event": "PreCompact", "effects": [{ "kind": "compaction-instructions", "text": "  Keep \n" }] },
   "no-decision.out": { "event": "*", "effects": [{ "kind": "no-decision" }] }
 }

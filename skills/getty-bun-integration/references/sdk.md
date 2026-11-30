@@ -113,14 +113,18 @@ never converts an effect into another.
 | Effect | Shape | Codex | Claude Code |
 |---|---|---|---|
 | `no-decision` | `{ kind }` | every event | every event |
-| `add-context` | `{ kind, text, audience: "model", placement }` | `session-start-input` (`SessionStart`), `subagent-input` (`SubagentStart`), `prompt-input` (`UserPromptSubmit`), `tool-result` (`PostToolUse`) | the same, without `SubagentStart` |
+| `add-context` | `{ kind, text, audience: "model", placement }` | `session-start-input` (`SessionStart`), `subagent-input` (`SubagentStart`), `prompt-input` (`UserPromptSubmit`), `tool-result` (`PostToolUse`); no `tool-batch-result` | the same, without `SubagentStart`, plus `tool-batch-result` (`PostToolBatch`: once after every tool result of the batch, before the next model request) |
 | `tool-permission` | `{ kind, decision: "allow" \| "deny" \| "ask", reason? }`, reason required for `deny` | `PreToolUse`, `deny` only (reason not blank) | `PreToolUse`, all three |
 | `tool-input` | `{ kind, input }`, a plain JSON object replacing the tool's input; grants nothing | `PreToolUse`; for `Bash` and `apply_patch` exactly `{ "command": <string> }` | `PreToolUse` |
-| `notify-user` | `{ kind, text }`, shown to the user, not the model | `systemMessage`, the five events with rules | `systemMessage`, the five events with rules |
+| `notify-user` | `{ kind, text }`, shown to the user, not the model | `systemMessage`, the five events with rules | `systemMessage`, every event with rules but `PreCompact` (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `CwdChanged`, `PostToolBatch`) |
+| `compaction-instructions` | `{ kind, text }`, instructions the host appends to those for its context compaction summary | not delivered | `PreCompact`, alone (manual and auto); text whose trim is blank or starts with `{` is rejected |
 
 `tool-permission` with `tool-input`: Claude Code takes `allow` or `ask` with the new input
 in one output (not `deny`); Codex takes neither combination. Never declare a Claude Code
 hook `async` that returns `notify-user`: its message would go to the model.
+Claude Code appends `compaction-instructions` to the summary instructions after the
+user's `/compact` text and a blank line; on a manual `/compact` the user sees it too
+(Claude Code 2.1.332, source-checked and executed; hooks.md:842).
 
 Per-event details, the JSON each codec writes, and the host's semantics (what `allow`
 leaves in force, Codex's `allow` plus `updatedInput`, Claude Code's 10,000-character
@@ -142,7 +146,8 @@ Codes: `HOOK_INPUT_INVALID`, `HOOK_EFFECT_INVALID`, `HOOK_EFFECT_UNSUPPORTED`,
 `HANDLER_FAILED`, `OUTPUT_FAILED` (stdout may hold bytes), `INTERNAL_ERROR`. Every
 decision travels as JSON with exit 0; exit 2 is never a way to deny. Exit 2 is not only
 a block: on `Stop` and `SubagentStop` both hosts keep the agent working, and Claude Code
-also blocks `PreCompact`, `ConfigChange` and more on it, so `"closed"` stays on entries
+blocks the compaction on `PreCompact`, stops the agentic loop on `PostToolBatch` and
+blocks `ConfigChange` and more on it, so `"closed"` stays on entries
 that serve only `PreToolUse` or `UserPromptSubmit`. How each host shows
 exit 1 and 2 per event: [codex.md](codex.md), [claude-code.md](claude-code.md). Codex
 discards stdout and stderr of a failed start hook, so the line shows only in a manual run.

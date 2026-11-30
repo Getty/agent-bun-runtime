@@ -3,10 +3,13 @@
 Claude Code is served by the codec `@getty/agent-bun-runtime/claude-code`, the POSIX
 starter and, for a plugin that runs on Windows too, the polyglot `getty-bun.cmd`. The
 codec is **doc-checked** against the hooks reference
-(https://code.claude.com/docs/en/hooks, fetched 2026-11-26) and **source-checked** against
-the bundled JavaScript of `@anthropic-ai/claude-code` 2.1.332 (never run), with line and
-byte offset in agent-bun-runtime `src/claude-code.ts`. **Executed** only through payloads
-loadguard recorded on Claude Code 2.1.283, which the codec's fixtures reuse. A starter has
+(https://code.claude.com/docs/en/hooks, fetched 2026-11-26; for `PreCompact` and
+`PostToolBatch` fetched again 2026-11-30) and **source-checked** against the bundled
+JavaScript of `@anthropic-ai/claude-code` 2.1.332, with line and byte offset in
+agent-bun-runtime `src/claude-code.ts`. **Executed** through payloads loadguard recorded
+on Claude Code 2.1.283, which the codec's fixtures reuse, and for `PreCompact` and
+`PostToolBatch` with hand-written hooks (not the codec) under Claude Code 2.1.332 in `-p`
+against an isolated home, Linux x64, 2026-11-30 (agent-bun-runtime k75). A starter has
 run under real Claude Code once: agent-irc's live check K9 (hub-observed, Claude Code
 2.1.332, Linux x64) started agent-irc's MCP server through the 0.1.0 starter. No real
 Claude Code has run the codec, a codec hook from agent-bun-runtime or `run-mcp`. Read
@@ -17,6 +20,8 @@ for the entry.
 
 - [Run hooks through the starter](#run-hooks-through-the-starter)
 - [What the codec delivers](#what-the-codec-delivers)
+- [PreCompact: compaction instructions](#precompact-compaction-instructions)
+- [PostToolBatch: context after a tool batch](#posttoolbatch-context-after-a-tool-batch)
 - [Hot hooks: run-ready and silent guards](#hot-hooks-run-ready-and-silent-guards)
 - [Exit codes in Claude Code](#exit-codes-in-claude-code)
 - [Windows: the dot-sourced polyglot](#windows-the-dot-sourced-polyglot)
@@ -85,14 +90,17 @@ plugin: it needs neither the polyglot nor its dash workaround.
 The release's README, "The Claude Code codec", has the table with the exact stdout.
 
 - Events with rules: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
-  `CwdChanged` (`old_cwd`, `new_cwd` in `native.input`). Any other event decodes
-  generically and encodes only `no-decision`.
+  `CwdChanged` (`old_cwd`, `new_cwd` in `native.input`), `PreCompact` (`trigger`,
+  `custom_instructions` in `native.input`) and `PostToolBatch` (`tool_calls` in
+  `native.input`, no `tool`). Any other event decodes generically and encodes only
+  `no-decision`.
 - Decode: only `hook_event_name` is required; a known key with the wrong JSON type, or
   `null`, is `HOOK_INPUT_INVALID`; `tool_input` and `tool_response` may be any JSON.
   `hostTurnId` is never set (Claude Code has no turn id); `tool.input` is what the model
   sent, only the keys it passed (recorded, 2.1.283).
-- `add-context` at `session-start-input`, `prompt-input`, `tool-result`; not on
-  `PreToolUse` or `CwdChanged`. Claude Code caps each `additionalContext` and
+- `add-context` at `session-start-input`, `prompt-input`, `tool-result`,
+  `tool-batch-result` (`PostToolBatch`); not on `PreToolUse`, `CwdChanged` or
+  `PreCompact`. Claude Code caps each `additionalContext` and
   `systemMessage` at 10,000 characters: a longer one is saved to a file and Claude gets
   the path and a 2,000-character preview. The codec does not enforce the cap.
 - `PreToolUse`: `tool-permission` `allow`, `deny` or `ask`. `allow` still leaves the
@@ -103,13 +111,98 @@ The release's README, "The Claude Code codec", has the table with the exact stdo
   mode can deny the changed call"; executed by loadguard on 2.1.283, the rewritten
   command ran). With `tool-permission` `allow` or `ask` both go into one output (what
   `AskUserQuestion` and `ExitPlanMode` need); with `deny` it is unsupported.
-- `notify-user`: top-level `systemMessage`, a warning shown to the user, on all five
-  events, also beside another effect. On `CwdChanged` it is only a brief terminal
-  notification in interactive sessions (skilletor measured on 2.1.322: in `-p` it reached
-  neither the model nor `stream-json`).
+- `notify-user`: top-level `systemMessage`, a warning shown to the user, on every event
+  with rules but `PreCompact`, also beside another effect. On `CwdChanged` it is only a
+  brief terminal notification in interactive sessions (skilletor measured on 2.1.322: in
+  `-p` it reached neither the model nor `stream-json`).
+- `compaction-instructions` on `PreCompact` only, alone, as plain text
+  ([below](#precompact-compaction-instructions)).
 - Text with an unpaired UTF-16 surrogate is written as a `\u` escape and delivered
   (Claude Code parses hook stdout with `JSON.parse`); what happens to it later is not
-  checked.
+  checked. In `compaction-instructions`, plain text, it is written as U+FFFD.
+
+## PreCompact: compaction instructions
+
+`PreCompact` fires before Claude Code compacts the context, on `/compact` (`trigger`
+`manual`, `custom_instructions` the command's argument or `null`) and on auto-compaction
+(`auto`, `null`); the matcher is `manual` or `auto`. At exit 0 its stdout, as plain text,
+becomes instructions for the compaction summary. A handler returns
+`{ kind: "compaction-instructions", text }`; the codec writes the text as given and one
+LF.
+
+- **Alone.** No other effect goes with it, and `notify-user` and `add-context` are not
+  offered on `PreCompact`: Claude Code discards `systemMessage` there, and hook JSON on
+  `PreCompact` stdout is appended verbatim to the instructions. A list with another
+  effect, and either of them on `PreCompact`, is `HOOK_EFFECT_UNSUPPORTED`.
+- **Nothing that starts with `{`.** Claude Code may read stdout whose trimmed text
+  starts with `{` as hook JSON: a valid object lands verbatim in the instructions, text
+  that looks like JSON but does not parse fails the hook and is lost. Its rule is finer
+  (text starting with `{` that does not end with `}` is plain text, hooks.md:835-837);
+  the codec's is deliberately the simpler, stricter one: it rejects text whose `trim()`
+  starts with `{`, and text that is empty after `trim()` (Claude Code would drop it), with
+  `HOOK_EFFECT_UNSUPPORTED`. Start such text with a word.
+- **Trimmed, after the user's text.** Claude Code trims the text, joins the texts of
+  several `PreCompact` hooks with a blank line, and appends the result after the user's
+  `/compact` text and a blank line, under "Additional Instructions:" in the summary
+  prompt. A partial compaction puts the hook text before "User context: ..." instead.
+- **Shown to the user** on a manual `/compact`, as "PreCompact [...] completed
+  successfully: <text>"; auto-compaction does not show it. Write nothing private there.
+- **Dropped for a subagent's compaction**: there only a block counts.
+- **10,000 characters.** Longer text is cut, with a marker (`PreCompact` is the exception
+  to the save-to-file rule of other hooks). The codec does not enforce or measure the
+  cut; keep the text short.
+- **Blocking.** Exit 2 blocks the compaction (on manual, stderr is shown to the user); a
+  blocked auto-compaction is skipped, or the request fails when it was recovering from
+  the context limit. So a `"closed"` entry that fails on `PreCompact` blocks compaction,
+  as in [the exit codes](#exit-codes-in-claude-code): give a `PreCompact` entry
+  `"open"` or `"silent"`. Exit 1 is a non-blocking error; its stdout is ignored.
+
+Evidence: documented (hooks.md, fetched 2026-11-30T04:54:30Z): stdout as instructions
+for the compaction summary, used only at exit 0 without a block (:842, :3519); the cut
+(:3519) and the exception to the save-to-file rule (:1101); the discarded
+`systemMessage` (:3500); the JSON detection of stdout (:835-837); a blocked
+auto-compaction skipped, or the request failing (:3498). Source-checked on 2.1.332
+(`src/claude-code.ts` names the offsets): exit 1 stdout ignored (only hooks that
+succeeded without blocking contribute), the trim, the blank-line join, the order after
+the user's text, the partial and subagent paths, the display. Executed on 2.1.332 in
+`-p` against an isolated home, Linux x64, 2026-11-30, with hand-written hooks: a
+plain-text instruction and the `/compact` argument both reached the summary, and the
+transcript recorded the "completed successfully" line with the hook text; a valid JSON
+object was appended verbatim; text in braces that did not parse failed the hook, and its
+instruction was absent; exit 2 blocked the compaction. Not executed: an auto-compaction
+(source-checked only, plus ruler's measurement 4), a blocked auto-compaction, exit 1, the
+order of user and hook text inside the instructions, the codec itself.
+
+## PostToolBatch: context after a tool batch
+
+`PostToolBatch` fires once after every tool call of a batch has resolved, before the
+next model request. It has no matcher, so it runs on every batch, and it can fire with
+an empty batch. The input carries `tool_calls`, an array of `{tool_name, tool_input,
+tool_use_id, tool_response}`, where `tool_response` is the serialized result the model
+saw (a string in the run below), not `PostToolUse`'s structured output; the codec leaves
+it unchecked in `native.input` and sets no `tool`.
+
+- `add-context` at placement `tool-batch-result`:
+  `{"hookSpecificOutput":{"hookEventName":"PostToolBatch","additionalContext":…}}` and
+  LF. The model gets it once, after all the batch's tool results, as a system reminder
+  "PostToolBatch hook additional context: <text>". Use `PostToolUse` and `tool-result`
+  for context about one call.
+- `notify-user`: top-level `systemMessage`, alone or beside the context, shown to the
+  user.
+- `tool-permission` and `tool-input` are `HOOK_EFFECT_UNSUPPORTED`.
+- **Cost.** A command hook here starts the starter and Bun on every batch of every turn,
+  like a hot `PreToolUse` guard on every call, and the next model request waits for it:
+  treat it as a hot hook, `run-ready` with a short timeout
+  ([Hot hooks](#hot-hooks-run-ready-and-silent-guards)).
+- Exit 2 stops the agentic loop, so a `"closed"` entry that fails here stops Claude:
+  keep it `"open"` or `"silent"`.
+- The 10,000-character cap of `additionalContext` and `systemMessage` holds here too.
+
+Evidence: documented (hooks.md, fetched 2026-11-30T04:54:30Z); source-checked on 2.1.332;
+executed on 2.1.332 in `-p` against an isolated home, Linux x64, 2026-11-30, with a
+hand-written hook: the context reached the model once, after the tool result, and the
+`systemMessage` was recorded as a hook system message for the user (the interactive
+display was not viewed). The empty batch is source-checked only.
 
 ## Hot hooks: run-ready and silent guards
 
@@ -165,7 +258,8 @@ On Windows too, both lines take the polyglot form of
 
 ## Exit codes in Claude Code
 
-Documented (hooks reference, 2026-11-26), not executed:
+Documented (hooks reference, 2026-11-26; `PreCompact` and `PostToolBatch` 2026-11-30),
+not executed unless an item says so:
 
 - Exit 2 with nothing on stdout is a blocking error with stderr as the reason. On
   `PreToolUse` it blocks the call like `deny`; on `UserPromptSubmit` it rejects the
@@ -179,13 +273,16 @@ Documented (hooks reference, 2026-11-26), not executed:
 - Exit 1 with nothing on stdout is a non-blocking error: the action goes ahead with a
   `<hook name> hook error` notice carrying stderr, unless the hook is configured with
   `"onFailure": "block"` (2.1.295 or later), which makes it act like exit 2.
+- Exit 2 on `PreCompact` blocks the compaction (executed on 2.1.332, Linux x64,
+  [above](#precompact-compaction-instructions)); on `PostToolBatch` it stops the agentic
+  loop (not executed).
 - Exit 2 acts on more events ("Exit code 2 behavior per event"): on `Stop` Claude keeps
   working instead of stopping, on `SubagentStop` the subagent does; it blocks
-  `PreCompact`, `ConfigChange`, `TeammateIdle`, `TaskCompleted`, `PostToolBatch` and
-  others. Claude cannot repair a hook that keeps failing on `Stop`, `SubagentStop`,
-  `TeammateIdle` or `TaskCompleted`, which is why Claude Code's own `"onFailure":
-  "block"` has no effect there; the SDK's exit 2 does. On `WorktreeCreate` and
-  `WorktreeRemove` any non-zero exit, 1 included, fails the operation.
+  `ConfigChange`, `TeammateIdle`, `TaskCompleted` and others. Claude cannot repair a hook
+  that keeps failing on `Stop`, `SubagentStop`, `TeammateIdle` or `TaskCompleted`, which
+  is why Claude Code's own `"onFailure": "block"` has no effect there; the SDK's exit 2
+  does. On `WorktreeCreate` and `WorktreeRemove` any non-zero exit, 1 included, fails the
+  operation.
 - So an entry that serves only `PreToolUse` or `UserPromptSubmit` and guards them picks
   `main({ onFailure: "closed" })`, or the hook `"onFailure": "block"`; an entry that
   serves any other event keeps `"open"` (give the guard its own entry). Decisions
