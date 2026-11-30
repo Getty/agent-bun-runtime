@@ -1,6 +1,8 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.2.1     2026-11-30 05:23:41Z
   - New effect compaction-instructions { kind, text }: on Claude Code
     PreCompact, alone, the codec writes the text and LF as plain text, not
     JSON, and Claude Code appends it to the instructions for the
