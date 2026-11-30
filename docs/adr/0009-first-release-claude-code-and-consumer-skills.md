@@ -6,6 +6,8 @@ effects in 0.1.0, answered through the hub; the other interface decisions below 
 phase 2b team's, on the owner's brief); supersedes the host order in
 `docs/plan.md` and "until the first release consumers pin a git commit" in
 [0006](0006-npm-distribution.md) and [0008](0008-repository-and-package-name.md).
+"All effects are JSON on stdout" amended by [0012](0012-release-0.2.1-compaction-and-tool-batch.md)
+(0.2.1: `compaction-instructions` is plain text).
 
 ## Context
 

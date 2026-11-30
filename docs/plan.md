@@ -470,6 +470,21 @@ Staging cleanup (review H1) is card `k64`, for 0.3.0.
 Not in 0.2.0: the Hermes codec, MCP helpers in the SDK, a Windows MCP launcher and the job
 object (`k13`), `k28`.
 
+## Release 0.2.1
+
+Scope set by the owner on 2026-11-30 (answer R1 (b) to ruler's part A questions): ruler,
+the fourth consumer, needs two Claude Code outputs, shipped directly after 0.2.0. Both
+extend open unions (ADR 0009); no starter changes. Cards `k75` and `k76`; steps and the
+consumers' move in [release-0.2.1.md](release-0.2.1.md).
+
+- Effect `compaction-instructions` `{ kind, text }`: on Claude Code `PreCompact`, alone,
+  the text and LF on stdout, appended to the summary instructions; text blank or starting
+  with `{` after trimming is `HOOK_EFFECT_UNSUPPORTED` (ruler N1).
+- Placement `tool-batch-result`: `add-context` on Claude Code `PostToolBatch` (ruler N2).
+- ruler joins the consumer list (ruler N9).
+- The first effect written as plain text, not JSON:
+  [ADR 0012](adr/0012-release-0.2.1-compaction-and-tool-batch.md) amends ADR 0009.
+
 ## Open decisions (owner)
 
 - **Claude Code on Windows** was decided on 2026-11-27: a dot-sourced `.cmd` polyglot in
