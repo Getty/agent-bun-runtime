@@ -1,0 +1,21 @@
+---
+claimed_at: 2026-11-30T05:24:58Z
+claimed_by: main-session
+class: standard
+created: 2026-11-30T04:54:06Z
+id: 76
+priority: high
+started: 2026-11-30T05:10:45Z
+status: in-progress
+tags:
+- release
+- 0.2.1
+title: 'Release 0.2.1: release doc, ruler as consumer (N9), stamp'
+updated: 2026-11-30T05:24:58Z
+---
+
+docs/release-0.2.1.md after release-0.2.0.md; ruler joins the consumer list (ruler plan N9); stamp 0.2.1 in package.json and Changes; branch next-0.2.1 pushed, PR-CI green on all legs, both reviewers approve. No merge, no tag, no npm: Getty merges, cai-admin tags.
+
+Release doc docs/release-0.2.1.md, plan section "Release 0.2.1" and README codec table written by the main session (uncommitted, in review with k75).
+
+Committed 40bf252 (docs) and 6268b96 (Stamp 0.2.1), branch next-0.2.1 pushed. ci.yml runs only on pull_request and push to main: PR-CI waits for the pull request Getty opens.
