@@ -59,7 +59,7 @@ you observed it.
   `--config=<empty file> --no-env-file` (and `--no-install`) and delete the same
   variables from its environment. Never PATH, a `current` link, `bun upgrade`,
   `bunx`, or a shebang.
-- stdout belongs to the entry (one hook JSON, written once by `main()`); every diagnostic
+- stdout belongs to the entry (one encoded effect, JSON or for `compaction-instructions` plain text, written once by `main()`); every diagnostic
   goes to stderr. The starter exits 1 for its own failures and passes the entry's code
   through unchanged. Entry codes stay within 0–255 (a limit from Windows that holds on
   every OS). Entry arguments pass through unchanged, those beginning with `-` included

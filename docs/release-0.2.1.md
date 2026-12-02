@@ -105,12 +105,14 @@ follows the merge. Who does what: the agents on the branch (steps 1 and 2), Gett
 
 Nothing breaks on a bump: no starter changes, so the rendered starters in `bootstrap/`
 stay byte-identical with `bun_version` 1.4.5. A handler that switches over effect kinds or
-placements already keeps a default branch (ADR 0009).
+placements already keeps a default branch (ADR 0009). One input check is stricter: on
+`PreCompact` and `PostToolBatch`, a `session_id` or `cwd` that is present but not a string
+now fails with `HOOK_INPUT_INVALID` (`src/claude-code.ts:291`).
 
 1. **Bump.** `.claude/skilletor.json`: `"ref": "v0.2.1"`; `@getty/agent-bun-runtime`
    `0.2.1` exactly in `devDependencies`; `bun install`, commit `bun.lock`;
-   `skilletor sync --scope project` (the consumer skills `getty-bun-integration` and
-   `getty-bun` document the new effect and placement); rebuild the bundled entry.
+   `skilletor sync --scope project` (the consumer skill `getty-bun-integration` documents
+   the new effect and placement); rebuild the bundled entry.
 2. **Per consumer:**
    - **ruler** (new consumer, the reason for this release): `PreCompact` returns
      `compaction-instructions` with its `<!-- ruler -->` block, which starts with `<`, not

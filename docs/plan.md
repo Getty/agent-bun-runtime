@@ -48,6 +48,7 @@ Everything else waits until a consumer asks for it.
 | Consumer: skilletor | `~/dev/skilletor` | Claude Code and Codex hooks; ~10k lines of TypeScript under Node; moves first after 0.1.0 |
 | Consumer: loadguard | `~/dev/loadguard` | Claude Code and Codex guard: context on `SessionStart` and `UserPromptSubmit`, `deny` on `PreToolUse` |
 | Consumer: agent-irc | `~/dev/agent-irc` | Observes 13 events through `mcp_tool` hooks into its own MCP server; no command hook, so no codec on its path |
+| Consumer: ruler | `~/dev/ruler` | Claude Code: `compaction-instructions` on `PreCompact`, `add-context` at `tool-batch-result` and `prompt-input`; the reason for 0.2.1 |
 | Consumer: briefing | `~/dev/briefing` | Codex only: preloads declared skills into a subagent at `SubagentStart` |
 
 ## Deviations from the handoff
