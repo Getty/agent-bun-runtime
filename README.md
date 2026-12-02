@@ -21,7 +21,7 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
     "sources": {
       "agent-bun-runtime": {
         "git": "https://github.com/Getty/agent-bun-runtime",
-        "ref": "v0.2.0",
+        "ref": "v0.2.1",
         "path": "skills"
       }
     },
@@ -46,11 +46,14 @@ consumer skills, release preparation for 0.1.0,
 into `main` at `4f9c556` (PR 3), the last fixes before the release at `b577af7` (PR 4).
 Released: 0.1.0, tag `v0.1.0`, on npm as `@getty/agent-bun-runtime`; the release steps
 are in [docs/release-0.1.0.md](docs/release-0.1.0.md). 0.1.1 added the publish workflow.
-Release 0.2.0 (macOS, `run-ready`, `run-mcp`, the `.cmd` polyglot for Claude Code on
+Released: 0.2.0 (macOS, `run-ready`, `run-mcp`, the `.cmd` polyglot for Claude Code on
 Windows, [ADR 0010](docs/adr/0010-claude-code-on-windows-cmd-polyglot.md),
-[ADR 0011](docs/adr/0011-release-0.2.0-interface.md)) lands in `main` through PR 6 and is
-published by the workflow on tag `v0.2.0`; the release steps are in
-[docs/release-0.2.0.md](docs/release-0.2.0.md). Plan and phases:
+[ADR 0011](docs/adr/0011-release-0.2.0-interface.md)), tag `v0.2.0`, on npm; the release
+steps are in [docs/release-0.2.0.md](docs/release-0.2.0.md). Release 0.2.1 (the Claude Code effects
+`compaction-instructions` and `tool-batch-result`,
+[ADR 0012](docs/adr/0012-release-0.2.1-compaction-and-tool-batch.md)) lands in `main`
+through a pull request from `next-0.2.1`; the release steps are in
+[docs/release-0.2.1.md](docs/release-0.2.1.md). Plan and phases:
 [docs/plan.md](docs/plan.md).
 
 ## The SDK: `@getty/agent-bun-runtime`
@@ -89,18 +92,20 @@ type FailurePolicy = "open" | "closed" | "silent";
 type HookHandler = (context: HookContext) =>
   HookEffect | readonly HookEffect[] | Promise<HookEffect | readonly HookEffect[]>;
 interface HookContext { invocation: HookInvocation; env: Env }
-type HookEffect =
-  NoDecisionEffect | AddContextEffect | ToolPermissionEffect | ToolInputEffect | NotifyUserEffect;
+type HookEffect = NoDecisionEffect | AddContextEffect | ToolPermissionEffect
+  | ToolInputEffect | NotifyUserEffect | CompactionInstructionsEffect;
 interface NoDecisionEffect { kind: "no-decision" }
 interface AddContextEffect {
   kind: "add-context"; text: string; audience: "model"; placement: ContextPlacement;
 }
-type ContextPlacement = "session-start-input" | "subagent-input" | "prompt-input" | "tool-result";
+type ContextPlacement = "session-start-input" | "subagent-input" | "prompt-input"
+  | "tool-result" | "tool-batch-result";
 interface ToolPermissionEffect {
   kind: "tool-permission"; decision: "allow" | "deny" | "ask"; reason?: string;
 }
 interface ToolInputEffect { kind: "tool-input"; input: Readonly<Record<string, unknown>> }
 interface NotifyUserEffect { kind: "notify-user"; text: string }
+interface CompactionInstructionsEffect { kind: "compaction-instructions"; text: string }
 class HookCodec { readonly host: HostKind }   // opaque: no constructor, not implementable
 interface HookInvocation {
   envelopeVersion: 1;
@@ -136,9 +141,13 @@ absent, never filled with a default; event-specific host fields stay in `native.
   (`reason` required for `deny`, a non-empty string when present) and `tool-input` (a
   plain JSON object that replaces the tool's input and grants nothing) are for
   `PreToolUse`; the core accepts them together, and the codec decides whether its host
-  can carry both. `notify-user` shows a non-empty `text` to the user, not the model. Each
-  codec delivers what its host can and rejects the rest with `HOOK_EFFECT_UNSUPPORTED`,
-  never converting it.
+  can carry both. `notify-user` shows a non-empty `text` to the user, not the model.
+  `compaction-instructions` (from 0.2.1) hands a non-empty `text` to the host's context
+  compaction, for the summary; Claude Code takes it on `PreCompact`, and it is the one
+  effect written as plain text, not JSON
+  ([ADR 0012](docs/adr/0012-release-0.2.1-compaction-and-tool-batch.md)). Each codec
+  delivers what its host can and rejects the rest with `HOOK_EFFECT_UNSUPPORTED`, never
+  converting it.
 - **Unknown events.** A codec decodes any event with a string `hook_event_name`: session
   and working directory when the host sent them as strings, everything in `native.input`.
   For an event the codec has no rules for, only `no-decision` encodes.
@@ -266,12 +275,14 @@ process.exit(await main({ codec: claudeCode, handler }));
 ```
 
 It handles the Claude Code command hooks `SessionStart`, `UserPromptSubmit`,
-`PreToolUse`, `PostToolUse` and `CwdChanged`. Every rule is doc-checked against the hooks
-reference (https://code.claude.com/docs/en/hooks, fetched 2026-11-26) and source-checked
-against the bundled JavaScript of `@anthropic-ai/claude-code` 2.1.332, never run, with
-line and byte offset in `src/claude-code.ts`. Executed only through loadguard's recorded
-payloads (Claude Code 2.1.283, loadguard k7), which the fixtures reuse; no real Claude
-Code has run this codec yet.
+`PreToolUse`, `PostToolUse`, `CwdChanged`, `PreCompact` and `PostToolBatch`. Every rule is
+doc-checked against the hooks reference (https://code.claude.com/docs/en/hooks, fetched
+2026-11-26, and 2026-11-30 for `PreCompact` and `PostToolBatch`) and source-checked
+against the bundled JavaScript of `@anthropic-ai/claude-code` 2.1.332, with line and byte
+offset in `src/claude-code.ts`. Executed through loadguard's recorded payloads (Claude
+Code 2.1.283, loadguard k7), which the fixtures reuse, and, for `PreCompact` and
+`PostToolBatch`, by hand-written hooks writing the same bytes on Claude Code 2.1.332 in
+`-p` (2026-11-30); no real Claude Code has run the codec itself yet.
 
 | Event | Envelope | Effects | stdout |
 |---|---|---|---|
@@ -280,6 +291,8 @@ Code has run this codec yet.
 | `PreToolUse` | As `SessionStart`, plus `tool` from `tool_name` and `tool_input` | `no-decision`; `tool-permission` `allow`, `deny` or `ask`; `tool-input`; `notify-user` | Nothing; `{"systemMessage":…,"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":…,"permissionDecisionReason":…,"updatedInput":…}}` and LF |
 | `PostToolUse` | As `PreToolUse` | `no-decision`; `add-context` at `tool-result`; `notify-user` | Nothing; the `SessionStart` object with `PostToolUse` |
 | `CwdChanged` | As `SessionStart`; `old_cwd` and `new_cwd` in `native.input` | `no-decision`; `notify-user` | Nothing; `{"systemMessage":…}` and LF |
+| `PreCompact` | As `SessionStart`; `trigger` and `custom_instructions` in `native.input` | `no-decision`; `compaction-instructions`, alone | Nothing; the text and LF, not JSON |
+| `PostToolBatch` | As `SessionStart`; `tool_calls` in `native.input`, no `tool` | `no-decision`; `add-context` at `tool-batch-result`; `notify-user` | Nothing; the `SessionStart` object with `PostToolBatch` |
 
 A handler's list of effects becomes one object; a key is there only when an effect fills
 it (`permissionDecisionReason` only when the `tool-permission` has a reason). The key
@@ -289,7 +302,7 @@ inside it `hookEventName`, `permissionDecision`, `permissionDecisionReason`,
 list.
 
 - Only `hook_event_name` is required. The decoder checks only the keys it lifts into the
-  envelope (ADR 0009): `session_id` and `cwd` on the five events and `tool_name` on
+  envelope (ADR 0009): `session_id` and `cwd` on the seven events and `tool_name` on
   `PreToolUse` and `PostToolUse` must be strings when present, `null` included (the
   2.1.332 schemas have no nullable there); otherwise `HOOK_INPUT_INVALID`. `tool_input`
   may be any JSON. Every other key (`transcript_path`, `prompt`, `model`, `effort`,
@@ -315,7 +328,7 @@ list.
   event, or any other effect kind is `HOOK_EFFECT_UNSUPPORTED`. Text with an unpaired
   UTF-16 surrogate is written as a `\u` escape and delivered: Claude Code reads hook
   stdout with `JSON.parse`, which accepts it (what happens to it after that is not
-  checked).
+  checked). In the plain text of `compaction-instructions` it becomes U+FFFD.
 - `notify-user` is the top-level `systemMessage`, a "warning message shown to the user".
   On `CwdChanged` Claude Code shows it in interactive sessions as a brief terminal
   notification only; it does not reach the SDK message stream or a `-p` run. A hook
@@ -325,6 +338,18 @@ list.
   longer one is saved to a file in the session directory and replaced by the path and a
   2,000-character preview. The codec does not enforce the cap.
 - `CwdChanged` has no decision control; `watchPaths` is not in the vocabulary.
+- `PreCompact`: Claude Code appends the trimmed stdout to the instructions for the
+  compaction summary, after the user's `/compact` text and a blank line, on manual and
+  auto compaction; the user sees it on a manual `/compact`. A stdout that starts with `{`
+  may be read as hook JSON first (a valid object would be appended verbatim, an invalid one
+  fails the hook), so `compaction-instructions` whose trimmed text is blank or starts with
+  `{`, or that comes with any other effect, is `HOOK_EFFECT_UNSUPPORTED`; so is
+  `notify-user` there, whose `systemMessage` Claude Code discards. Text over 10,000
+  characters is cut with a marker; the codec does not enforce it. Doc-checked
+  (`hooks.md:842`, `:3517-3519`), source-checked and executed on 2.1.332.
+- `PostToolBatch` fires once after all tool calls of a batch have resolved, without a
+  matcher, so on every batch, even an empty one: keep the entry cheap. `additionalContext` reaches the
+  model once, after every tool result of the batch, before the next request.
 
 **One entry for both hosts.** The SDK never guesses the host from the environment (Codex
 sets `CLAUDE_PLUGIN_ROOT` too, ADR 0009). An entry that serves both takes the codec from

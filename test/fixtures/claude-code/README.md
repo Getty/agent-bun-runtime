@@ -1,7 +1,8 @@
 # Claude Code hook fixtures
 
 Hook stdin and expected hook stdout for the Claude Code codec `src/claude-code.ts`
-(`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `CwdChanged`; card k36).
+(`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `CwdChanged`; card k36;
+`PreCompact` and `PostToolBatch`, card k75).
 No fixture here comes from a Claude Code run of this repository.
 
 **Evidence.** Each row names one of:
@@ -21,6 +22,14 @@ No fixture here comes from a Claude Code run of this repository.
   `CwdChanged` cc@345534790). Values follow the examples of the hooks reference,
   https://code.claude.com/docs/en/hooks, fetched 2026-11-26 (`hooks.md:N`, a line of its
   markdown).
+- **executed (ruler, CC 2.1.284)**: the shape (keys, order, value types) of the `PreCompact`
+  and `PostToolBatch` payloads ruler recorded as the verbatim stdin of its hook in
+  `claude -p` sessions on Linux, 2026-09-29 (ruler `t/fixtures/*.jsonl`, its README). The
+  files here are re-written by hand from them with this README's placeholder values: ruler's
+  session ids, prompt ids, home and scratch paths and file contents are not copied. For
+  `PostToolBatch` the keys also follow what k75 observed on Claude Code 2.1.332 (`cwd`,
+  `effort`, `hook_event_name`, `permission_mode`, `prompt_id`, `session_id`, `tool_calls` of
+  `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `transcript_path`).
 - **synthetic**: made to exercise the decoder; the row says what it changes.
 
 ## Byte conventions
@@ -63,6 +72,9 @@ No fixture here comes from a Claude Code run of this repository.
 | `post-tool-use.write.json` | schema-checked | The example of hooks.md:2378-2395 |
 | `post-tool-use.failed-string-response.json` | schema-checked | `tool_response` a string: "For a failed call, `tool_response` is the error text as a string" (hooks.md:2375) |
 | `cwd-changed.json` | schema-checked | The example of hooks.md:3202-3209 with `prompt_id`; no `permission_mode` (`CwdChanged` passes none to `Sh`) |
+| `pre-compact.auto.json` | schema-checked | `PreCompact`, `trigger` `auto`, `custom_instructions` `null` (`.nullable()` in schema cc@331052975). Moved here from `generic/` when `PreCompact` became a codec event (k75) |
+| `pre-compact.manual.json` | executed (ruler, CC 2.1.284) | `/compact keep the file names`: `trigger` `manual`, `custom_instructions` that text, `prompt_id` present (ruler `resume-manual-compact.jsonl`) |
+| `post-tool-batch.json` | executed (ruler, CC 2.1.284; keys also CC 2.1.332, k75) | A batch of two calls, `Read` and `Bash`, `tool_response` strings, `permission_mode`, `effort` `{level}`; no `tool_name` at the top level |
 
 ## partial/: keys a 2.1.332 host always sends, left out
 
@@ -88,12 +100,11 @@ Valid Claude Code inputs of events the codec decodes generically
 | File | Evidence | Case |
 |---|---|---|
 | `stop.json` | schema-checked | `Stop` with `stop_hook_active`, `last_assistant_message`, empty `background_tasks` and `session_crons` (schema cc@331051301) |
-| `pre-compact.json` | schema-checked | `PreCompact` with `custom_instructions` `null` (`.nullable()` in schema cc@331052975); the generic decoder does not check it |
 
 ## malformed/: what the decoder rejects
 
 The decoder checks only the keys it lifts into the envelope (ADR 0009): `hook_event_name`
-(a string, required), `session_id` and `cwd` on the five events, `tool_name` on `PreToolUse`
+(a string, required), `session_id` and `cwd` on the seven events, `tool_name` on `PreToolUse`
 and `PostToolUse` (strings when present; `null` is rejected, the 2.1.332 schemas have no
 nullable there). Through `main()` each file ends in exit 1 (exit 2 with
 `onFailure: "closed"`), no stdout and one stderr line
@@ -131,7 +142,7 @@ finding they were `malformed/`.
 ## output/: what the encoder writes
 
 The add-context text holds quotes, a backslash, a newline, a tab, non-ASCII and an
-astral character. Every `.out` file but `no-decision.out` follows the hook output schema
+astral character. Every `.out` file but `no-decision.out` and the two `pre-compact.*` files (plain text, no JSON: `PreCompact`'s stdout is the compaction instructions) follows the hook output schema
 `NM` (cc@338275692). A list becomes one object with the keys in a fixed order:
 `systemMessage`, `hookSpecificOutput`, inside it `hookEventName`, `permissionDecision`,
 `permissionDecisionReason`, `updatedInput`, `additionalContext` (the order of
@@ -150,7 +161,11 @@ purpose.
 | `pre-tool-use.ask.out` | `tool-permission` `ask` with a reason (shown in the prompt) | As above |
 | `pre-tool-use.ask-no-reason.out` | `tool-permission` `ask`, no reason | As above |
 | `pre-tool-use.tool-input.out` | `tool-input` `{"command":"echo LOADGUARD_PROBE_B"}`, no decision | hooks.md:2093; the same object loadguard's probe A printed (`updated-input/probe-a.hook-out.json`, with spaces), after which the rewritten command ran (executed, loadguard k7, CC 2.1.283) |
-| `notify-user.out` | `notify-user` alone on `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse` or `CwdChanged`: top-level `systemMessage` only | hooks.md:1115 (universal field), :1014 (`PreToolUse`), :3222 (`CwdChanged`: a terminal notification in interactive sessions, not in the SDK stream); schema cc@338276066; parser `rse` copies it for any event, cc@345564904 |
+| `notify-user.out` | `notify-user` alone on `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `CwdChanged` or `PostToolBatch` (not `PreCompact`, where `systemMessage` is discarded): top-level `systemMessage` only | hooks.md:1115 (universal field), :1014 (`PreToolUse`), :3222 (`CwdChanged`: a terminal notification in interactive sessions, not in the SDK stream); schema cc@338276066; parser `rse` copies it for any event, cc@345564904 |
 | `session-start.add-context.notify-user.out` | `notify-user` then `add-context` at `session-start-input` on `SessionStart`: `systemMessage` beside `hookSpecificOutput` | As `notify-user.out` and `session-start.add-context.out`; skilletor writes the same pair (its `src/hooks.ts:336-341`) |
 | `pre-tool-use.allow.tool-input.out` | `tool-input` then `tool-permission` `allow` with a reason on `PreToolUse`: one `hookSpecificOutput` with `permissionDecision`, `permissionDecisionReason`, `updatedInput` | "Combine with `allow` to auto-approve" (hooks.md:2093), example hooks.md:2102-2114; branch cc@345565260 |
+| `post-tool-batch.add-context.out` | `add-context` at `tool-batch-result` on `PostToolBatch` | hooks.md:2571-2584 (fetch of 2026-11-30); schema cc@338280687; executed on 2.1.332 by a hand-written hook, k75 |
+| `post-tool-batch.add-context.notify-user.out` | `notify-user` then `add-context` at `tool-batch-result` on `PostToolBatch` | As above; `systemMessage` kept beside it (executed on 2.1.332, k75) |
+| `pre-compact.compaction-instructions.out` | `compaction-instructions` `Keep the file list.` on `PreCompact`: the text and one LF, **not JSON** | hooks.md:842, :3517-3519: stdout is instructions for the compaction summary |
+| `pre-compact.compaction-instructions.untrimmed.out` | The text `  Keep \n` (outer white space): written as given, then one LF; Claude Code trims it on its side | `Ndt` takes `output.trim()` (cc@345529392) |
 | `no-decision.out` | `no-decision` on any event: zero bytes, exit 0 | "Plain text, or nothing" with exit 0 is a success (hooks.md:817) |

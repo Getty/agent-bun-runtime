@@ -23,7 +23,7 @@ describe("validateEffect", () => {
     expect(validateEffect({ kind: "no-decision" })).toEqual({ kind: "no-decision" });
   });
 
-  for (const placement of ["session-start-input", "subagent-input", "prompt-input", "tool-result"] as const) {
+  for (const placement of ["session-start-input", "subagent-input", "prompt-input", "tool-result", "tool-batch-result"] as const) {
     test(`add-context with placement ${placement} is accepted`, () => {
       const effect = { ...context, placement };
       expect(validateEffect(effect)).toEqual(effect);
@@ -89,6 +89,31 @@ describe("validateEffect: notify-user", () => {
   test("an unknown field is invalid; audience and placement belong to add-context", () => {
     rejects({ kind: "notify-user", text: "x", audience: "user" }, "HOOK_EFFECT_INVALID");
     rejects({ kind: "notify-user", text: "x", placement: "prompt-input" }, "HOOK_EFFECT_INVALID");
+  });
+});
+
+describe("validateEffect: compaction-instructions", () => {
+  test("a non-empty text is accepted", () => {
+    const effect = { kind: "compaction-instructions", text: "Keep the file list." } as const;
+    expect(validateEffect(effect)).toEqual(effect);
+  });
+
+  test("a blank but non-empty text is accepted: whether it can be delivered is the codec's check", () => {
+    const effect = { kind: "compaction-instructions", text: "   " } as const;
+    expect(validateEffect(effect)).toEqual(effect);
+  });
+
+  test("a missing, non-string or empty text is invalid", () => {
+    rejects({ kind: "compaction-instructions" }, "HOOK_EFFECT_INVALID");
+    rejects({ kind: "compaction-instructions", text: 1 }, "HOOK_EFFECT_INVALID");
+    rejects({ kind: "compaction-instructions", text: null }, "HOOK_EFFECT_INVALID");
+    rejects({ kind: "compaction-instructions", text: ["a"] }, "HOOK_EFFECT_INVALID");
+    rejects({ kind: "compaction-instructions", text: "" }, "HOOK_EFFECT_INVALID");
+  });
+
+  test("an unknown field is invalid; audience belongs to add-context", () => {
+    rejects({ kind: "compaction-instructions", text: "x", audience: "model" }, "HOOK_EFFECT_INVALID");
+    rejects({ kind: "compaction-instructions", text: "x", placement: "tool-result" }, "HOOK_EFFECT_INVALID");
   });
 });
 
@@ -245,6 +270,14 @@ describe("validateEffects", () => {
     ];
     for (const pair of pairs) list(pair);
     expect(list([notify, add, notify]).message).toContain("notify-user");
+  });
+
+  test("compaction-instructions twice is invalid; beside no-decision too, in either order", () => {
+    const compaction = { kind: "compaction-instructions", text: "Keep the file list." } as const;
+    expect(list([compaction, { ...compaction, text: "again" }]).message).toContain("compaction-instructions");
+    list([none, compaction]);
+    list([compaction, none]);
+    expect(validateEffects([compaction, notify])).toEqual([compaction, notify]);
   });
 
   test("no-decision beside another effect is invalid, in either order", () => {

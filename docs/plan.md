@@ -9,9 +9,11 @@ is complete: merged into `main` at `4f9c556` (PR 3) and `b577af7` (PR 4), gate g
 CI runs 45907098883 (pull request) and 45908923306 (`main`), and released as 0.1.0 (tag
 `v0.1.0`, npm). Release 0.2.0 (what skilletor, loadguard and agent-irc need, section
 "Release 0.2.0" below, [ADR 0010](adr/0010-claude-code-on-windows-cmd-polyglot.md) and
-[ADR 0011](adr/0011-release-0.2.0-interface.md)) is complete on branch `next-0.2.0`:
-it lands in `main` through PR 6 and is released as 0.2.0 (tag `v0.2.0`, npm through
-`publish.yml`, [release-0.2.0.md](release-0.2.0.md)).
+[ADR 0011](adr/0011-release-0.2.0-interface.md)) is released as 0.2.0 (tag `v0.2.0`, on
+npm through `publish.yml`, [release-0.2.0.md](release-0.2.0.md)). Release 0.2.1 (section
+"Release 0.2.1" below, [ADR 0012](adr/0012-release-0.2.1-compaction-and-tool-batch.md))
+lands in `main` through a pull request from `next-0.2.1`
+([release-0.2.1.md](release-0.2.1.md)).
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below
@@ -46,6 +48,7 @@ Everything else waits until a consumer asks for it.
 | Consumer: skilletor | `~/dev/skilletor` | Claude Code and Codex hooks; ~10k lines of TypeScript under Node; moves first after 0.1.0 |
 | Consumer: loadguard | `~/dev/loadguard` | Claude Code and Codex guard: context on `SessionStart` and `UserPromptSubmit`, `deny` on `PreToolUse` |
 | Consumer: agent-irc | `~/dev/agent-irc` | Observes 13 events through `mcp_tool` hooks into its own MCP server; no command hook, so no codec on its path |
+| Consumer: ruler | `~/dev/ruler` | Claude Code: `compaction-instructions` on `PreCompact`, `add-context` at `tool-batch-result` and `prompt-input`; the reason for 0.2.1 |
 | Consumer: briefing | `~/dev/briefing` | Codex only: preloads declared skills into a subagent at `SubagentStart` |
 
 ## Deviations from the handoff
@@ -469,6 +472,21 @@ Staging cleanup (review H1) is card `k64`, for 0.3.0.
 
 Not in 0.2.0: the Hermes codec, MCP helpers in the SDK, a Windows MCP launcher and the job
 object (`k13`), `k28`.
+
+## Release 0.2.1
+
+Scope set by the owner on 2026-11-30 (answer R1 (b) to ruler's part A questions): ruler,
+the fourth consumer, needs two Claude Code outputs, shipped directly after 0.2.0. Both
+extend open unions (ADR 0009); no starter changes. Cards `k75` and `k76`; steps and the
+consumers' move in [release-0.2.1.md](release-0.2.1.md).
+
+- Effect `compaction-instructions` `{ kind, text }`: on Claude Code `PreCompact`, alone,
+  the text and LF on stdout, appended to the summary instructions; text blank or starting
+  with `{` after trimming is `HOOK_EFFECT_UNSUPPORTED` (ruler N1).
+- Placement `tool-batch-result`: `add-context` on Claude Code `PostToolBatch` (ruler N2).
+- ruler joins the consumer list (ruler N9).
+- The first effect written as plain text, not JSON:
+  [ADR 0012](adr/0012-release-0.2.1-compaction-and-tool-batch.md) amends ADR 0009.
 
 ## Open decisions (owner)
 

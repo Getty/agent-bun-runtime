@@ -326,6 +326,17 @@ describe("encode", () => {
     expectError(() => codexImplementation.encode([addContext("session-start-input")], invocation), "HOOK_EFFECT_UNSUPPORTED", "encode");
   });
 
+  test.each(["input/post-tool-use.bash.json", "input/session-start.startup.json", "input/subagent-start.json"])(
+    "%s: compaction-instructions and add-context at tool-batch-result are HOOK_EFFECT_UNSUPPORTED (Claude Code vocabulary, not Codex)",
+    async (path) => {
+      const invocation = decode(await fixture(path));
+      const instructions = { kind: "compaction-instructions", text: "Keep the file list." } as HookEffect;
+      expectError(() => codexImplementation.encode([instructions], invocation), "HOOK_EFFECT_UNSUPPORTED", "encode");
+      const batch = { kind: "add-context", text: "ctx", audience: "model", placement: "tool-batch-result" } as HookEffect;
+      expectError(() => codexImplementation.encode([batch], invocation), "HOOK_EFFECT_UNSUPPORTED", "encode");
+    },
+  );
+
   test("an effect kind outside the vocabulary is HOOK_EFFECT_UNSUPPORTED", async () => {
     const invocation = decode(await fixture("input/session-start.startup.json"));
     const effect = { kind: "deny-pending-tool", reason: "x" } as unknown as HookEffect;
