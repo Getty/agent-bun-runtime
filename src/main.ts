@@ -36,7 +36,7 @@ export interface MainOptions {
   readonly env?: Env;
   /** Default: `process.cwd()`, read when `main()` is called. */
   readonly cwd?: string;
-  /** Bound for the hook object on stdin; default `DEFAULT_MAX_INPUT_BYTES` (1 MiB). */
+  /** Bound for the hook object on stdin; default `DEFAULT_MAX_INPUT_BYTES` (1 MiB), `Infinity` for none. */
   readonly maxInputBytes?: number;
   /** Exit code on failure; default `"open"` (exit 1), `"closed"` exit 2, `"silent"` exit 0. */
   readonly onFailure?: FailurePolicy;

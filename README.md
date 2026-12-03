@@ -85,7 +85,7 @@ interface MainOptions {
   stderr?: (text: string) => unknown;   // default the real stderr
   env?: Env;                            // default process.env, read when main() runs
   cwd?: string;                         // default process.cwd(), read when main() runs
-  maxInputBytes?: number;               // default DEFAULT_MAX_INPUT_BYTES
+  maxInputBytes?: number;               // default DEFAULT_MAX_INPUT_BYTES; Infinity: no bound
   onFailure?: FailurePolicy;            // default "open"
 }
 type FailurePolicy = "open" | "closed" | "silent";
@@ -468,8 +468,9 @@ markdown `hooks.md`; not executed):
   same chunk after the object are read and dropped (not used), and nothing further is
   read. A stream reader left open keeps Bun 1.4.5 running while stdin is open (executed,
   linux-x64-baseline).
-- Bounded: at most `maxInputBytes` (default 1 MiB) up to the end of the object, a leading
-  byte order mark and whitespace included; reading stops at the bound.
+- Bounded: at most `maxInputBytes` (default 1 MiB; `Infinity` for none, from 0.2.2) up to the
+  end of the object, a leading byte order mark and whitespace included; reading stops at the
+  bound.
 
 ### stdout
 

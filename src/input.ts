@@ -4,7 +4,7 @@ import { AgentRuntimeError } from "./errors.js";
 export const DEFAULT_MAX_INPUT_BYTES = 1024 * 1024;
 
 export interface ReadJsonObjectOptions {
-  /** Upper bound in bytes for everything read up to the end of the object. */
+  /** Upper bound in bytes for everything read up to the end of the object; `Infinity` lifts it. */
   readonly maxBytes?: number;
 }
 
@@ -37,15 +37,16 @@ function inputError(message: string, cause?: unknown): AgentRuntimeError {
  *
  * Throws {@link AgentRuntimeError} `HOOK_INPUT_INVALID` (stage `input`) for empty,
  * incomplete, oversized, non-UTF-8, malformed or non-object input, and when the stream
- * fails. Throws RangeError for a `maxBytes` that is not a positive integer.
+ * fails. Throws RangeError for a `maxBytes` that is neither a positive integer nor
+ * `Infinity` (no bound).
  */
 export async function readJsonObject(
   stream: ReadableStream<Uint8Array>,
   options: ReadJsonObjectOptions = {},
 ): Promise<Record<string, unknown>> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_INPUT_BYTES;
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
-    throw new RangeError(`maxBytes must be a positive integer, got ${maxBytes}`);
+  if (maxBytes !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(maxBytes) || maxBytes < 1)) {
+    throw new RangeError(`maxBytes must be a positive integer or Infinity, got ${maxBytes}`);
   }
   const reader = stream.getReader();
   try {

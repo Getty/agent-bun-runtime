@@ -75,7 +75,7 @@ CI 45883791115.)
 | `codec` | required | `codex` or `claudeCode` |
 | `handler` | required | `(context) => effect \| effect[]`, sync or async |
 | `onFailure` | `"open"` | `"open"`: failures exit 1, the host goes on. `"closed"`: failures exit 2, a block on `PreToolUse` and `UserPromptSubmit`, and an action on other events (on `Stop` and `SubagentStop` the agent keeps working). Only an entry that serves nothing but `PreToolUse` or `UserPromptSubmit` picks `"closed"`, as a guard that must not let a tool or prompt through when it fails; any other entry keeps `"open"`, and a guard gets its own entry or hook command. `main()` sees only the current event and does not check this. `"silent"`: failures exit 0 with nothing on stdout, for a guard that must stay invisible on broken input (see [below](#exit-codes-and-failure-policy)). Anything else: `INTERNAL_ERROR`, exit 1, before stdin is read |
-| `maxInputBytes` | `DEFAULT_MAX_INPUT_BYTES` (1 MiB) | Bound for the hook object. It applies before the event is known: an event that needs a larger bound (big `Write` or `PostToolUse` payloads) gets its own hook command with an argument the entry maps to a larger value |
+| `maxInputBytes` | `DEFAULT_MAX_INPUT_BYTES` (1 MiB) | Bound for the hook object; `Infinity` (from 0.2.2) lifts it. It applies before the event is known: an event that needs a larger bound (big `Write` or `PostToolUse` payloads) gets its own hook command with an argument the entry maps to a larger value |
 | `stdin`, `stdout`, `stderr`, `env`, `cwd` | the real process | Injection for tests ([Testing](#testing)) |
 
 The handler gets `{ invocation, env }`. It must not write to stdout. Throwing an
@@ -169,7 +169,7 @@ the host can read a truncated object or text after a successful exit (source-che
   closing stdin, stops after the object and drops what follows.
 - One leading UTF-8 byte order mark is skipped, then white space; anything else before
   `{` is `HOOK_INPUT_INVALID`.
-- At most `maxInputBytes` (default 1 MiB) up to the end of the object; more is
+- At most `maxInputBytes` (default 1 MiB, `Infinity` for none) up to the end of the object; more is
   `HOOK_INPUT_INVALID`.
 - stdout is written once and not at all when empty (Bun 1.4.5 on Windows fails an empty
   write to a stdout pipe with `EINVAL`). Diagnostics go to stderr.

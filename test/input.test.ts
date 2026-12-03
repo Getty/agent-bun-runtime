@@ -153,11 +153,26 @@ describe("readJsonObject", () => {
     expect(error.message).toContain("could not be read");
   });
 
+  test("maxBytes Infinity lifts the bound: an object over the default is read whole", async () => {
+    const big = "x".repeat(DEFAULT_MAX_INPUT_BYTES + 10);
+    const text = `{"a":"${big}"}`;
+    expect(await readJsonObject(source([text], false).stream, { maxBytes: Number.POSITIVE_INFINITY })).toEqual({ a: big });
+    await inputError(readJsonObject(source([text], false).stream));
+  });
+
+  test("maxBytes Infinity still stops at the end of the object and still rejects bad input", async () => {
+    const probe = source(['{"a":1}', "never pulled"], false);
+    expect(await readJsonObject(probe.stream, { maxBytes: Infinity })).toEqual({ a: 1 });
+    expect(probe.pulls()).toBe(1);
+    expect(probe.cancelled()).toBe(true);
+    await inputError(readJsonObject(source(['{"a":'], true).stream, { maxBytes: Infinity }));
+  });
+
   test("the default bound is 1 MiB", () => {
     expect(DEFAULT_MAX_INPUT_BYTES).toBe(1024 * 1024);
   });
 
-  for (const bad of [0, -1, 1.5, Number.NaN]) {
+  for (const bad of [0, -1, 1.5, Number.NaN, Number.NEGATIVE_INFINITY]) {
     test(`maxBytes ${bad} is rejected as a programming error`, async () => {
       await expect(readJsonObject(source(["{}"]).stream, { maxBytes: bad })).rejects.toThrow(RangeError);
     });
