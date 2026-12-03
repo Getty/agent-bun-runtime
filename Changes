@@ -1,6 +1,17 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - New export @getty/agent-bun-runtime/testing: the test kit for getty-bun
+    consumers (ADR 0013). sandbox(), starter(), status(), readySlot() (a
+    ready slot without a download), run(), killTree(), buildEnv(),
+    startServer(), makeHostile(), pinMatches(), hostInput() for the seven
+    Claude Code and five Codex events, expectHostOutput(),
+    expectHookFailure(), and conformance(): one set of hook scenarios a
+    consumer runs against its bundled entry (process mode) and its
+    options(argv) (in-process mode). Test files only: no module of the
+    package outside src/testing imports it, only conformance() imports
+    bun:test, and package.json now has "sideEffects": false. A hook bundle
+    does not change.
 
 0.2.2     2026-12-03 23:44:23Z
   - maxInputBytes and readJsonObject's maxBytes accept Infinity: no bound

@@ -224,6 +224,18 @@ test("PreToolUse: rm -rf is denied with a reason", async () => {
 - Pass `env` and `cwd`: without them the test runner's `process.env` and
   `process.cwd()` reach the handler.
 
+**The test kit** (from 0.3.0): `@getty/agent-bun-runtime/testing` is the same package's
+export for test files. `hostInput(host, event, fields)` gives a valid hook object for each
+Claude Code and Codex event instead of hand-written JSON, `sandbox`, `starter` and
+`readySlot` give the temporary `GETTY_HOME`/`HOME` and a ready slot without a download,
+`expectHostOutput` and `expectHookFailure` check the host's output rules, and
+`pinMatches(pkgPath)` the pin. `conformance({ host, events, entry, options, onFailure })`
+runs one shared set of scenarios (process mode on the bundle, in-process mode on your
+`options(argv)` with the handler replaced; keep the `MainOptions` apart from the start in
+your entry to get the second). Import it from test files only, never from a hook entry; a
+hook bundle stays free of it. Its inputs are valid for the codecs, not host recordings: record
+real payloads for what your handler reads from them (README, "Testing a hook").
+
 **The bundled entry through the starter**, as a process: `sh bootstrap/getty-bun.sh run
 dist/hook.js <host>` with the payload on stdin, checking stdout byte for byte and the exit
 code. Set `GETTY_HOME`, `HOME` (and `CODEX_HOME` for Codex runs) to a fresh temporary
