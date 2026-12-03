@@ -1,6 +1,8 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.2.2     2026-12-03 23:44:23Z
   - maxInputBytes and readJsonObject's maxBytes accept Infinity: no bound
     on the hook object.
   - The getty-bun-install skill and contract.md name the release tag in

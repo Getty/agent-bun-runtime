@@ -21,7 +21,7 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
     "sources": {
       "agent-bun-runtime": {
         "git": "https://github.com/Getty/agent-bun-runtime",
-        "ref": "v0.2.1",
+        "ref": "v0.2.2",
         "path": "skills"
       }
     },
