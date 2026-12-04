@@ -14,12 +14,13 @@ the per-event codec tables and their source references are in the release's `REA
 - [Exit codes and failure policy](#exit-codes-and-failure-policy)
 - [stdin and stdout](#stdin-and-stdout)
 - [Versions: package, pin, contract, envelope](#versions-package-pin-contract-envelope)
+- [Configuration: YAML and requirements](#configuration-yaml-and-requirements)
 - [Testing](#testing)
 
 ## Package and imports
 
 ESM plus type declarations, Bun only, no runtime dependencies, nothing happens on import.
-Four exports:
+Five exports:
 
 | Import | What |
 |---|---|
@@ -27,6 +28,7 @@ Four exports:
 | `@getty/agent-bun-runtime/codex` | `codex: HookCodec` |
 | `@getty/agent-bun-runtime/claude-code` | `claudeCode: HookCodec` |
 | `@getty/agent-bun-runtime/testing` | The test kit, for test files only ([Testing](#testing), from 0.3.0) |
+| `@getty/agent-bun-runtime/config` | YAML on `Bun.YAML` and the `requires:` block ([Configuration](#configuration-yaml-and-requirements), from 0.3.0) |
 
 `HookCodec` is opaque: pass one of these two to `main()`; a plugin cannot implement one
 (anything else is `INTERNAL_ERROR`). The SDK is bundled into the entry
@@ -144,7 +146,9 @@ effect lists encode; trust those tables over this one. Malformed effects are
 | 2 | Any failure with `onFailure: "closed"` | Nothing | The same line |
 
 Codes: `HOOK_INPUT_INVALID`, `HOOK_EFFECT_INVALID`, `HOOK_EFFECT_UNSUPPORTED`,
-`HANDLER_FAILED`, `OUTPUT_FAILED` (stdout may hold bytes), `INTERNAL_ERROR`. Every
+`HANDLER_FAILED`, `OUTPUT_FAILED` (stdout may hold bytes), `INTERNAL_ERROR`; from 0.3.0
+`CONFIG_INVALID` and `CONFIG_UNREADABLE`, thrown by the `./config` module to your own code
+(`main()` itself never raises them). Every
 decision travels as JSON with exit 0; exit 2 is never a way to deny. Exit 2 is not only
 a block: on `Stop` and `SubagentStop` both hosts keep the agent working, and Claude Code
 blocks the compaction on `PreCompact`, stops the agentic loop on `PostToolBatch` and
@@ -185,6 +189,39 @@ the host can read a truncated object or text after a successful exit (source-che
 | `envelopeVersion` | `HookInvocation` at run time | Version of the invocation's shape: `1` |
 
 The last two are different things under different names (ADR 0009).
+
+## Configuration: YAML and requirements
+
+`@getty/agent-bun-runtime/config` (from 0.3.0): read the plugin's own YAML configuration
+and check what it requires. Import it where the configuration is read; a hook entry that
+does not import it does not carry it. No parser is bundled: it calls Bun's `Bun.YAML`.
+
+```ts
+import { readYamlFile, requirementsOf, checkRequirements, formatFindings, requirementsMet } from "@getty/agent-bun-runtime/config";
+
+const config = readYamlFile(path, { strict: true });          // ConfigError names file:line:column
+const findings = checkRequirements(requirementsOf(config));   // name, status ok|missing|warn, detail
+```
+
+- `parseYaml`, `readYamlFile` (sync, UTF-8), `stringifyYaml`. CRLF and a BOM are fine.
+  Several documents are an array. `ConfigError` (code `CONFIG_INVALID` or `CONFIG_UNREADABLE`,
+  stage `config`) has `file`, `line`, `column`, `path`.
+- Do not use the `line` and `column` of a `Bun.YAML.parse` error: in Bun 1.4.5 they are the
+  position of the JavaScript call, the same for every input. `ConfigError` finds the place
+  itself (syntax errors: the construct that cannot be completed; strict errors: exact).
+- `strict: true` forbids what Bun accepts quietly: duplicate keys, anchors, aliases and
+  merge keys, tags, several documents, explicit `? ` keys; `strict: { duplicateKeys: true }`
+  picks rules. Use it for configuration that people edit and that other tools also read
+  (skilletor's own parser refuses the same constructs).
+- `requires:` keys: `runtime.contractVersion` (equal), `bun` (semver range), `host`
+  (codex, claude-code, hermes), `platform` (linux, darwin, windows), `env` (name, optional
+  `pattern`, `optional`), `tools` (name on PATH, optional `version` range, `versionArgs`,
+  `optional`). Unknown keys and malformed values are a `ConfigError`, never "nothing
+  required". `formatFindings` prints `name<TAB>status<TAB>detail`, the `ack-doctor` format;
+  `missing` fails `requirementsMet`, `warn` does not. A finding never holds an environment
+  value. Full shape: the package README, "Configuration".
+- Tests: the kit has `yamlDir()`, `writeYaml(dir, name, text, { eol: "crlf", bom: true })`
+  and `withCrlf()`.
 
 ## Testing
 

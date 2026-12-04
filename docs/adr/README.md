@@ -19,3 +19,4 @@ edited in place except the status line.
 | [0011](0011-release-0.2.0-interface.md) | 0.2.0: slot-first target, transpiler cache `0`, `run-ready`, resumable download, `-` arguments on Windows, macOS, `gettyBun.platforms`, `onFailure: "silent"`, the long-lived stdio server entry | accepted |
 | [0012](0012-release-0.2.1-compaction-and-tool-batch.md) | 0.2.1: effect `compaction-instructions` (plain text on Claude Code `PreCompact`), placement `tool-batch-result` (`PostToolBatch`) | accepted |
 | [0013](0013-test-kit-in-the-sdk.md) | The test kit is the SDK export `./testing`, isolated from the hook path; the bootstrap harness is copied with a drift test, not shared | accepted |
+| [0015](0015-yaml-and-requirements-in-the-runtime.md) | YAML on `Bun.YAML` and the `requires:` block are the SDK export `./config`; syntax-error positions are found by prefix probing because Bun's are the call site's | accepted |
