@@ -524,6 +524,15 @@ The cleanup reaches the whole process tree below the starter: whatever the entry
 `NODE_PATH` and `NODE_COMPILE_CACHE`, and debugging an entry with `BUN_INSPECT` through the
 starter does not work; run the slot's Bun by hand for that (k47).
 
+The user's values are not lost (ADR 0014): before the cleanup the outermost starter copies
+every one of the eight variables above that is set (`BUN_RUNTIME_TRANSPILER_CACHE_PATH`
+included) into an exported `GETTY_BUN_ORIG_<name>` and sets `GETTY_BUN_ENV_SAVED=1`. A
+starter that finds the marker set (a nested one, or `getty-bun.ps1` forwarded to from
+`getty-bun.sh` under Git Bash) saves nothing. Bun reads none of these names. The SDK's
+`restoreUserEnv(env)` turns them back into the user's environment for a program the entry
+starts. `getty-bun.sh` keeps an empty value; on Windows an empty variable is an unset one.
+`bootstrap/test/user-env.test.ts` checks what the entry sees.
+
 Variables Bun reads that the starters keep, because they load no code (k40, k48):
 
 | Variable | Bun 1.4.5 source | Verdict |

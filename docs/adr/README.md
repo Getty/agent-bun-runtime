@@ -20,3 +20,4 @@ edited in place except the status line.
 | [0012](0012-release-0.2.1-compaction-and-tool-batch.md) | 0.2.1: effect `compaction-instructions` (plain text on Claude Code `PreCompact`), placement `tool-batch-result` (`PostToolBatch`) | accepted |
 | [0013](0013-test-kit-in-the-sdk.md) | The test kit is the SDK export `./testing`, isolated from the hook path; the bootstrap harness is copied with a drift test, not shared | accepted |
 | [0015](0015-yaml-and-requirements-in-the-runtime.md) | YAML on `Bun.YAML` and the `requires:` block are the SDK export `./config`; syntax-error positions are found by prefix probing because Bun's are the call site's | accepted |
+| [0014](0014-starter-keeps-the-user-environment.md) | The starters keep the user's values of the removed variables as `GETTY_BUN_ORIG_<name>`; the SDK's `restoreUserEnv(env)` puts them back for a target the entry starts | accepted |
