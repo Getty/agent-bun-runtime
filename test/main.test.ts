@@ -2,7 +2,7 @@
 // failure writes exactly one stderr line "agent-bun-runtime: <CODE>: <message>" and no stdout,
 // and exits 1, or 2 only when the entry chose onFailure "closed" (ADR 0009).
 import { describe, expect, test } from "bun:test";
-import { AgentRuntimeError, main, type ErrorCode, type HookCodec, type HookContext, type HookEffect, type HookHandler, type MainOptions } from "../src/index.js";
+import { AgentRuntimeError, DEFAULT_MAX_INPUT_BYTES, main, type ErrorCode, type HookCodec, type HookContext, type HookEffect, type HookHandler, type MainOptions } from "../src/index.js";
 import { claudeCode } from "../src/claude-code.js";
 import { codex } from "../src/codex.js";
 import { defineCodec, type CodecImplementation } from "../src/codec.js";
@@ -140,6 +140,16 @@ describe("main", () => {
     expect(outcome).toEqual(
       failure("HOOK_INPUT_INVALID", "stdin holds more than 8 bytes before the end of the JSON object"),
     );
+  });
+
+  test("maxInputBytes Infinity lifts the bound: input over the default is handled", async () => {
+    const big = JSON.stringify({ hook_event_name: "SessionStart", source: "startup", pad: "x".repeat(DEFAULT_MAX_INPUT_BYTES + 10) });
+    expect(await run(() => ({ kind: "no-decision" }), big)).toMatchObject({ code: 1 });
+    expect(await run(() => ({ kind: "no-decision" }), big, { maxInputBytes: Number.POSITIVE_INFINITY })).toEqual({
+      code: 0,
+      stdout: [],
+      stderr: [],
+    });
   });
 
   test("a decode error from the codec: its code, and the handler never runs", async () => {
