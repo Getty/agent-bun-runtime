@@ -134,6 +134,18 @@ describe("pinMatches", () => {
     pinMatches(other, { runningBun: false });
   });
 
+  test("an invalid platforms is one finding, not one more per starter", async () => {
+    const bad = await plugin({ contractVersion: 1, bunVersion: V, platforms: ["linux", "plan9"] }, { "getty-bun.sh": block(V, "linux plan9"), "getty-bun.ps1": block(V, "linux plan9") });
+    let message = "";
+    try {
+      pinMatches(bad);
+    } catch (e) {
+      message = String(e);
+    }
+    expect(message).toContain("gettyBun.platforms is");
+    expect(message).not.toContain("pin platforms line");
+  });
+
   test("no starter, a missing package.json", async () => {
     const none = await plugin({ contractVersion: 1, bunVersion: V }, {});
     expect(() => pinMatches(none)).toThrow(/no starter found/);

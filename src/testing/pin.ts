@@ -49,6 +49,7 @@ export function pinMatches(pkgPath: string, options: PinOptions = {}): void {
     findings.push(`gettyBun.bunVersion is ${JSON.stringify(bunVersion)}, expected an exact stable version such as "1.4.5"`);
   }
   let declared: string[] | undefined;
+  let platformsInvalid = false;
   if (platforms !== undefined) {
     if (
       !Array.isArray(platforms) ||
@@ -56,6 +57,7 @@ export function pinMatches(pkgPath: string, options: PinOptions = {}): void {
       new Set(platforms).size !== platforms.length ||
       !platforms.every((p) => typeof p === "string" && PLATFORMS.includes(p))
     ) {
+      platformsInvalid = true;
       findings.push(`gettyBun.platforms is ${JSON.stringify(platforms)}, expected a non-empty list of unique linux, darwin, windows`);
     } else {
       declared = platforms as string[];
@@ -86,7 +88,8 @@ export function pinMatches(pkgPath: string, options: PinOptions = {}): void {
     if (version !== bunVersion) findings.push(`${file}: pin version is ${JSON.stringify(version)}, gettyBun.bunVersion is ${JSON.stringify(bunVersion)}`);
     const line = block.find((l) => l.startsWith("# platforms "));
     const want = declared === undefined ? undefined : `# platforms ${declared.join(" ")}`;
-    if (line !== want) {
+    // an invalid `platforms` is a finding already; comparing the starters' line with "none declared" would add a second
+    if (!platformsInvalid && line !== want) {
       findings.push(`${file}: pin platforms line is ${JSON.stringify(line ?? null)}, expected ${JSON.stringify(want ?? null)} from gettyBun.platforms`);
     }
   }
