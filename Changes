@@ -27,6 +27,14 @@ Revision history for agent-bun-runtime
     package outside src/testing imports it, only conformance() imports
     bun:test, and package.json now has "sideEffects": false. A hook bundle
     does not change.
+  - The starters keep the user's values of BUN_OPTIONS, BUN_INSPECT_PRELOAD,
+    BUN_INSPECT, BUN_INSPECT_CONNECT_TO, NODE_PATH, NODE_COMPILE_CACHE,
+    BUN_INTERNAL_WEBVIEW_HOST and BUN_RUNTIME_TRANSPILER_CACHE_PATH as
+    GETTY_BUN_ORIG_<name> (and set GETTY_BUN_ENV_SAVED=1) before they clean
+    Bun's environment; Bun's own view is unchanged (ADR 0014).
+  - New restoreUserEnv(env): the environment as the user had it, for a
+    target the entry starts (a claude or codex launched with
+    process.execve). contractVersion stays 1.
 
 0.2.2     2026-12-03 23:44:23Z
   - maxInputBytes and readJsonObject's maxBytes accept Infinity: no bound

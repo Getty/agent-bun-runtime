@@ -1,4 +1,5 @@
 export { main } from "./main.js";
+export { restoreUserEnv } from "./user-env.js";
 export type { FailurePolicy, HookHandler, MainOptions } from "./main.js";
 export type { HookCodec } from "./codec.js";
 export type { Env, HookContext, HookInvocation, HostKind, HostSurface } from "./context.js";

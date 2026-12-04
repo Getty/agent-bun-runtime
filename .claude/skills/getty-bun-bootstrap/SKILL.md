@@ -41,6 +41,8 @@ exist: `getty-bun.sh` needs POSIX `sh`, `curl` or `wget`, `unzip`, `sha256sum` (
   macOS webview host that never runs the entry
   ([bootstrap/README.md](../../../bootstrap/README.md), "Starting Bun: no project
   configuration"). Never PATH, a `current` link, `bun upgrade`, `bunx` or a shebang.
+  The user's values of those variables are kept first as `GETTY_BUN_ORIG_<name>` with
+  `GETTY_BUN_ENV_SAVED=1` (outermost starter only; ADR 0014).
 - **Lock.** One process holds the OS lock across download, verify and publish (`flock`
   on Linux, `flock(2)` through `perl` on fd 9 on macOS, where there is no `flock(1)`;
   `FileShare.None` on Windows). Waiters block, bounded by
