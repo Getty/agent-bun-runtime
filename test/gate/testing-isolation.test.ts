@@ -14,7 +14,7 @@
 // kit symbol; an entry that does import the kit bundles with bun:test left external. It does
 // not prove a consumer's own bundle: each consumer's own CI compares that byte for byte.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, writeFile, cp } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, cp } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,6 +43,7 @@ describe.skipIf(!GATE)("the test kit and a hook bundle", () => {
   let toolEnv: Record<string, string> = {};
   let withKit = "";
   let withoutKit = "";
+  let withoutFlag = "";
   let kitEntry = "";
   let listing = "";
 
@@ -84,6 +85,14 @@ describe.skipIf(!GATE)("the test kit and a hook bundle", () => {
     listing = (await sh([process.execPath, "pm", "pack", "--dry-run"], REPO, toolEnv, "bun pm pack --dry-run")).out;
     withKit = await consumer("with-kit", tarball, HOOK_ENTRY);
     withoutKit = await consumer("without-kit", tarball, HOOK_ENTRY, (pkg) => rm(join(pkg, "dist", "testing"), { recursive: true, force: true }));
+    // the kit is there, the installed package.json does not say sideEffects: false: tree-shaking must not be what keeps the kit out
+    withoutFlag = await consumer("without-flag", tarball, HOOK_ENTRY, async (pkg) => {
+      const file = join(pkg, "package.json");
+      const manifest = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+      expect(manifest.sideEffects).toBe(false);
+      delete manifest.sideEffects;
+      await writeFile(file, JSON.stringify(manifest));
+    });
     kitEntry = await consumer("kit-entry", tarball, TEST_ENTRY);
   }, BOUND_MS);
 
@@ -102,6 +111,12 @@ describe.skipIf(!GATE)("the test kit and a hook bundle", () => {
     const a = await Bun.file(withKit).bytes();
     const b = await Bun.file(withoutKit).bytes();
     expect(a.length).toBeGreaterThan(1000);
+    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
+  });
+
+  test("a hook bundle is byte-equal when the package does not declare sideEffects: false", async () => {
+    const a = await Bun.file(withKit).bytes();
+    const b = await Bun.file(withoutFlag).bytes();
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
   });
 

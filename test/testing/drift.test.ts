@@ -2,7 +2,8 @@
 // (bootstrap/test/lib/harness.ts) and of the gate's support (test/gate/support.ts) instead of
 // sharing them, because the bootstrap suite runs before the SDK exists. Two copies drift, so
 // this test runs both on the same inputs and compares what they do. A change to one that the
-// other does not follow fails here.
+// other does not follow fails here. Compared: buildEnv, pathWithoutBun, starterCmd, run, startServer,
+// archivePath and the hostile project. Not compared: starter, status, killTree, the cleanup list, the cut.
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";

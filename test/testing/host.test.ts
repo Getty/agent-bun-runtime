@@ -56,7 +56,7 @@ describe("expectHostOutput rejects", () => {
     reject("claude-code", "SessionStart", "[1]\n", /one JSON object/);
     reject("codex", "SessionStart", '"s"\n', /one JSON object/);
   });
-  test("a key the hosts do not take, and a wrong hookEventName", () => {
+  test("a key besides systemMessage and hookSpecificOutput, and a wrong hookEventName", () => {
     reject("codex", "SessionStart", '{"decision":"block"}\n', /unexpected key "decision"/);
     reject("codex", "SessionStart", '{"hookSpecificOutput":{"hookEventName":"PreToolUse"}}\n', /hookEventName is "PreToolUse", expected "SessionStart"/);
   });

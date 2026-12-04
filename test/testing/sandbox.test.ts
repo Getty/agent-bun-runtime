@@ -1,7 +1,7 @@
 // The kit's sandbox, environment and process helpers: isolation from the developer's real
 // HOME and GETTY_HOME, cleanup, and bounded runs.
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildEnv, cleanupAll, pathWithoutBun, run, sandbox, scopedDirs, track, useMirror } from "../../src/testing/index.js";
@@ -13,7 +13,7 @@ const printEnv = [process.execPath, "-e", "console.log(JSON.stringify(process.en
 describe("sandbox", () => {
   test("every path of the run is inside one temporary directory, except the plugin root", async () => {
     const sb = await sandbox({ root: ROOT });
-    expect(sb.tmp.startsWith(tmpdir()) || sb.tmp.length > 0).toBe(true);
+    expect(realpathSync.native(sb.tmp).startsWith(realpathSync.native(tmpdir()))).toBe(true);
     for (const p of [sb.home, sb.userHome, sb.cwd]) expect(p.startsWith(sb.tmp)).toBe(true);
     expect(sb.root).toBe(ROOT);
     expect(sb.cwd).not.toBe(sb.root);
