@@ -11,6 +11,9 @@
  * - `HANDLER_FAILED`: the handler threw something other than an {@link AgentRuntimeError}.
  * - `OUTPUT_FAILED`: writing the hook output to stdout failed.
  * - `INTERNAL_ERROR`: anything else that was not a typed error (a bug in the SDK or a codec).
+ * - `CONFIG_INVALID`: the `./config` module found YAML text that does not parse, that breaks
+ *   a strict rule, or a `requires:` block that is malformed (a {@link ConfigError}).
+ * - `CONFIG_UNREADABLE`: the `./config` module could not read a file or decode it as UTF-8.
  */
 export type ErrorCode =
   | "HOOK_INPUT_INVALID"
@@ -18,17 +21,22 @@ export type ErrorCode =
   | "HOOK_EFFECT_UNSUPPORTED"
   | "HANDLER_FAILED"
   | "OUTPUT_FAILED"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  | "CONFIG_INVALID"
+  | "CONFIG_UNREADABLE";
 
-/** Where in `main()` an error arose (handoff 6.4, the single response owner's steps). */
-export type ErrorStage = "input" | "decode" | "handler" | "effect" | "encode" | "output";
+/**
+ * Where in `main()` an error arose (handoff 6.4, the single response owner's steps); `config` is
+ * the `./config` module, outside `main()`.
+ */
+export type ErrorStage = "input" | "decode" | "handler" | "effect" | "encode" | "output" | "config";
 
 /**
  * A typed SDK failure. `main()` turns every failure into one stderr line and exit 1, exit 2
  * with `onFailure: "closed"` or exit 0 with `onFailure: "silent"`.
  */
 export class AgentRuntimeError extends Error {
-  override readonly name = "AgentRuntimeError";
+  override readonly name: string = "AgentRuntimeError";
   readonly code: ErrorCode;
   readonly stage: ErrorStage;
 

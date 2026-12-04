@@ -65,11 +65,13 @@ not read its own package files, and importing it does nothing by itself.
 
 ### Public API
 
-Four exports: the package root, `@getty/agent-bun-runtime/codex` with the Codex codec
+Five exports: the package root, `@getty/agent-bun-runtime/codex` with the Codex codec
 `codex: HookCodec` ([below](#the-codex-codec)), `@getty/agent-bun-runtime/claude-code`
 with the Claude Code codec `claudeCode: HookCodec` ([below](#the-claude-code-codec)), and
 `@getty/agent-bun-runtime/testing`, the test kit for consumers' test files
-([below](#testing-a-hook-gettyagent-bun-runtimetesting)). The root:
+([below](#testing-a-hook-gettyagent-bun-runtimetesting)), and
+`@getty/agent-bun-runtime/config`, YAML on `Bun.YAML` and the `requires:` block
+([below](#configuration-yaml-and-requirements-gettyagent-bun-runtimeconfig)). The root:
 
 ```ts
 // values
@@ -120,8 +122,8 @@ interface HookInvocation {
 type Env = Readonly<Record<string, string | undefined>>;
 type OutputWriter = (bytes: Uint8Array) => unknown;
 type ErrorCode = "HOOK_INPUT_INVALID" | "HOOK_EFFECT_INVALID" | "HOOK_EFFECT_UNSUPPORTED"
-  | "HANDLER_FAILED" | "OUTPUT_FAILED" | "INTERNAL_ERROR";
-type ErrorStage = "input" | "decode" | "handler" | "effect" | "encode" | "output";
+  | "HANDLER_FAILED" | "OUTPUT_FAILED" | "INTERNAL_ERROR" | "CONFIG_INVALID" | "CONFIG_UNREADABLE";
+type ErrorStage = "input" | "decode" | "handler" | "effect" | "encode" | "output" | "config";
 ```
 
 All fields are `readonly`. The invocation is frozen; a field the host did not send is
@@ -565,6 +567,85 @@ Evidence: the kit's host input is synthetic and valid for the codecs; the fixtur
 compared with are schema-checked or recorded (`test/fixtures/*/README.md`). A conformance
 run proves the codec and the hook's wiring through real pipes, not a host, and its Windows
 scenario has not run on Windows yet (not checked).
+
+### Configuration: YAML and requirements, `@getty/agent-bun-runtime/config`
+
+A plugin that reads a human-edited configuration (YAML, as Getty's guideline says) and
+states what it needs from the machine uses this module. It adds no dependency and no
+parser: `Bun.YAML.parse` and `Bun.YAML.stringify` are Bun's own (1.4.5, source-checked
+against the pinned Bun, executed on Linux). A hook entry that does not import it does not
+carry it ([ADR 0015](docs/adr/0015-yaml-and-requirements-in-the-runtime.md)).
+
+```ts
+import {
+  parseYaml, readYamlFile, stringifyYaml, ConfigError,
+  requirementsOf, checkRequirements, formatFindings, requirementsMet,
+} from "@getty/agent-bun-runtime/config";
+
+const config = readYamlFile(join(root, "plugin.yaml"), { strict: true }); // throws ConfigError
+const findings = checkRequirements(requirementsOf(config));
+process.stderr.write(formatFindings(findings)); // name<TAB>status<TAB>detail
+if (!requirementsMet(findings)) process.exit(1);
+```
+
+- `parseYaml(text, { file?, strict? }): unknown`, `readYamlFile(path, { strict? }): unknown`
+  (synchronous, UTF-8 only), `stringifyYaml(value, { indent? }): string` (final newline).
+  CRLF and a leading BOM are accepted and change no value. Several documents give an array
+  (as Bun does) unless `strict` forbids them.
+- **Errors** are `ConfigError extends AgentRuntimeError` (`code` `CONFIG_INVALID` or, for a
+  file that cannot be read or decoded, `CONFIG_UNREADABLE`; `stage` `"config"`) with `file`,
+  `line`, `column` (1-based), `path` (the key path of a malformed value) and `reason`. The
+  message starts with the place: `plugin.yaml:3:4: ...`.
+- **Where a syntax error is.** Bun 1.4.5 attaches `line` and `column` to the error, but they
+  are the position of the JavaScript call to `Bun.YAML.parse`, not of the YAML (the same
+  numbers for every input, measured; the earlier "wrong numbers" of the hub's probe were
+  this). The module therefore finds the position itself, by parsing prefixes of the text:
+  the line is where the construct that cannot be completed starts, the column the first
+  character that makes the line fail. For a flow sequence that never closes, that is its
+  opening line. Above 2000 lines the error has no position, only the file. Strict-rule
+  positions are exact.
+- **`strict`**: `true`, or an object that turns rules on one by one (`duplicateKeys`,
+  `anchors` for anchors, aliases and merge keys, `tags`, `multiDocument`, `complexKeys` for
+  `? key`). Without it, Bun's parser as it is: a duplicate key keeps the last value without
+  a word, an alias shares the object. skilletor's subset parser refuses anchors, aliases and
+  tags; `strict: true` is the same rule on the full parser. The strict scan runs only on
+  text Bun accepted and follows block mappings, sequences, flow collections and quoted,
+  block and multi-line plain scalars; it does not evaluate YAML, so a rule it cannot see
+  (a duplicate key behind an explicit `? ` key) is why `complexKeys` exists.
+- **`requires:`** is a block a consumer writes in its configuration. All keys are
+  optional, unknown keys are an error:
+
+  ```yaml
+  requires:
+    runtime: { contractVersion: 1 }   # equal to the runtime's contract version
+    bun: ">=1.4.5"                    # semver range against Bun.version
+    host: [codex, claude-code]        # one of; codex, claude-code, hermes
+    platform: [linux, darwin]         # one of; linux, darwin, windows
+    env:
+      HOME:                           # set and not empty
+      API_URL: "^https://"            # set and matching (an unanchored RegExp)
+      DEBUG: { optional: true }
+    tools:
+      git: ">=2.30"                   # on PATH, `--version` satisfies the range
+      rg:                             # on PATH
+      jq: { version: ">=1.6", optional: true, versionArgs: ["--version"] }
+  ```
+
+  `parseRequirements(value)` validates and normalizes (and accepts its own output);
+  `requirementsOf(config)` takes the `requires` key of a parsed document;
+  `checkRequirements(requires, context?)` returns `Finding[]` (`name`, `status`
+  `ok|missing|warn`, `detail`) in the order runtime, bun, host, platform, env, tools.
+  `missing` is a requirement not met; `warn` an optional one not met or one that cannot be
+  verified (no host given, no version in the tool's output). A finding never contains a
+  variable's value. `formatFindings` prints `name<TAB>status<TAB>detail` lines, the format of
+  `ack-doctor`; `requirementsMet` is true when no finding is `missing`. The context
+  (`env`, `host`, `platform`, `bunVersion`, `contractVersion`, `which`, `run`) defaults to
+  the real process; a tool with a version range is run once, `--version`, 5 seconds at most,
+  nothing else is run. Version ranges are checked by `Bun.semver`, which accepts nonsense
+  as true, so a range outside the plain comparator forms is rejected when parsed; a tool's
+  `2.43` is read as `2.43.0`.
+- The test kit has `yamlDir()`, `writeYaml(dir, name, text, { eol: "crlf", bom: true })` and
+  `withCrlf(text)` for YAML fixtures in the shapes a Windows editor writes.
 
 ### Developing
 

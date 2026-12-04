@@ -2,9 +2,10 @@
 // pin blocks. Offline; it reads package.json and the starter files, nothing else.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { CONTRACT_VERSION } from "../requires.js";
 
 /** The contract version this package implements (`gettyBun.contractVersion`). */
-export const CONTRACT_VERSION = 1;
+export { CONTRACT_VERSION };
 
 export interface PinOptions {
   /**

@@ -1,6 +1,21 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - New export @getty/agent-bun-runtime/config (ADR 0015): YAML on Bun.YAML
+    and the requires: block of a consumer's configuration. parseYaml(),
+    readYamlFile() and stringifyYaml(); strict mode (duplicate keys, anchors
+    and aliases, tags, several documents, explicit keys; each rule can be
+    chosen); ConfigError (extends AgentRuntimeError, codes CONFIG_INVALID and
+    CONFIG_UNREADABLE, stage "config") with file, line and column. Bun's own
+    line and column on a YAML error are the position of the JavaScript call,
+    not of the YAML, so the position is found by re-parsing prefixes.
+    parseRequirements(), requirementsOf(), checkRequirements() (runtime
+    contractVersion, bun range, host, platform, env, tools with versions),
+    formatFindings() in the ack-doctor format and requirementsMet(). ErrorCode
+    gains CONFIG_INVALID and CONFIG_UNREADABLE, ErrorStage gains "config";
+    AgentRuntimeError.name is typed string. The test kit gets yamlDir(),
+    writeYaml() and withCrlf() for YAML fixtures. A hook bundle does not
+    change.
   - New export @getty/agent-bun-runtime/testing: the test kit for getty-bun
     consumers (ADR 0013). sandbox(), starter(), status(), readySlot() (a
     ready slot without a download), run(), killTree(), buildEnv(),

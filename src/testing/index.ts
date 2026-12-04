@@ -30,3 +30,4 @@ export {
   type StarterOptions,
   type StatusJson,
 } from "./starter.js";
+export { withCrlf, writeYaml, yamlDir, type YamlFixtureOptions } from "./yaml.js";
