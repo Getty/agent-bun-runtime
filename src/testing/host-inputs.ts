@@ -10,6 +10,16 @@
 
 export type JsonObject = Readonly<Record<string, unknown>>;
 
+// The exported tables are shared by every test file of a run: frozen, so that no test can
+// change what another reads. `hostInputObject` hands out copies.
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) deepFreeze(inner);
+  }
+  return value;
+}
+
 const CC_SESSION = "6f1c2b9e-3d4a-4c5b-8e7f-0a1b2c3d4e5f";
 const CC_PROMPT = "9d2e4f60-7a1b-4c3d-9e8f-1a2b3c4d5e6f";
 const CC_COMMON = {
@@ -19,7 +29,7 @@ const CC_COMMON = {
 } as const;
 
 /** Claude Code: the seven events with rules in the codec. */
-export const CLAUDE_CODE_INPUTS = {
+export const CLAUDE_CODE_INPUTS = deepFreeze({
   SessionStart: { ...CC_COMMON, hook_event_name: "SessionStart", source: "startup", model: "claude-opus-5" },
   UserPromptSubmit: {
     ...CC_COMMON,
@@ -85,19 +95,17 @@ export const CLAUDE_CODE_INPUTS = {
     old_cwd: "/home/dev/project",
     new_cwd: "/home/dev/project/src",
   },
-} as const satisfies Record<string, JsonObject>;
+} as const satisfies Record<string, JsonObject>);
 
-/** Claude Code: the base of any other event name (the codec decodes it generically). */
-export const CLAUDE_CODE_GENERIC_INPUT: JsonObject = {
+/**
+ * Claude Code: the base of any other event name (the codec decodes it generically). The keys
+ * every Claude Code event carries (`session_id`, `transcript_path`, `cwd`, `hook_event_name`)
+ * and no more: what another event adds, such as `Stop`'s `stop_hook_active`, is for `fields`.
+ */
+export const CLAUDE_CODE_GENERIC_INPUT: JsonObject = deepFreeze({
   ...CC_COMMON,
-  prompt_id: CC_PROMPT,
-  permission_mode: "default",
   hook_event_name: "Stop",
-  stop_hook_active: false,
-  last_assistant_message: "Done.",
-  background_tasks: [],
-  session_crons: [],
-};
+});
 
 const CX_SESSION = "01a213aa-3839-7c52-9e1b-4f6a2d8c03b7";
 const CX_TURN = "01a213c4-0f27-7e31-b6d8-29c4f0a1e5b3";
@@ -107,7 +115,7 @@ const CX_COMMON = {
 } as const;
 
 /** Codex: the five events the codec has rules for. */
-export const CODEX_INPUTS = {
+export const CODEX_INPUTS = deepFreeze({
   SessionStart: {
     session_id: CX_SESSION,
     ...CX_COMMON,
@@ -160,4 +168,4 @@ export const CODEX_INPUTS = {
     tool_response: "bun test v1.4.5\n\n 212 pass\n 0 fail\nRan 212 tests across 9 files.\n",
     tool_use_id: "call_7Zq2Lk9mB4vXr1Tn8sYw3dEa",
   },
-} as const satisfies Record<string, JsonObject>;
+} as const satisfies Record<string, JsonObject>);

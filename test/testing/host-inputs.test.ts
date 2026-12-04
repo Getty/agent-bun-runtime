@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { main } from "../../src/index.js";
 import { claudeCode } from "../../src/claude-code.js";
 import { codex } from "../../src/codex.js";
-import { CLAUDE_CODE_GENERIC_INPUT, hostEvents, hostInput, hostInputObject, type Host } from "../../src/testing/index.js";
+import { CLAUDE_CODE_GENERIC_INPUT, CLAUDE_CODE_INPUTS, CODEX_INPUTS, hostEvents, hostInput, hostInputObject, type Host } from "../../src/testing/index.js";
 
 const FIXTURES = join(import.meta.dir, "..", "fixtures");
 const type = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -58,7 +58,31 @@ describe("the embedded inputs against the fixture files", () => {
     equal("codex", "UserPromptSubmit", "user-prompt-submit.json");
     equal("codex", "PreToolUse", "pre-tool-use.bash.json");
     equal("codex", "PostToolUse", "post-tool-use.bash.json");
-    expect(CLAUDE_CODE_GENERIC_INPUT).toEqual(JSON.parse(readFileSync(join(FIXTURES, "claude-code", "generic", "stop.json"), "utf8")));
+  });
+
+  test("the generic Claude Code base has the keys every Claude Code fixture has, and no more", () => {
+    const all = fixtures("claude-code").map((f) => f.json);
+    const common = Object.keys(all[0]!).filter((key) => all.every((j) => key in j));
+    expect(Object.keys(CLAUDE_CODE_GENERIC_INPUT).sort()).toEqual(common.sort());
+    expect(common.sort()).toEqual(["cwd", "hook_event_name", "session_id", "transcript_path"]);
+    const stop = JSON.parse(readFileSync(join(FIXTURES, "claude-code", "generic", "stop.json"), "utf8"));
+    for (const key of common) if (key !== "hook_event_name") expect(CLAUDE_CODE_GENERIC_INPUT[key]).toEqual(stop[key]);
+  });
+
+  test("the exported tables are frozen, to the depth of their values", () => {
+    for (const table of [CLAUDE_CODE_INPUTS, CODEX_INPUTS]) {
+      expect(Object.isFrozen(table)).toBe(true);
+      for (const input of Object.values(table)) {
+        expect(Object.isFrozen(input)).toBe(true);
+        expect(() => void ((input as Record<string, unknown>).session_id = "changed")).toThrow();
+      }
+    }
+    expect(Object.isFrozen(CLAUDE_CODE_GENERIC_INPUT)).toBe(true);
+    expect(Object.isFrozen((CLAUDE_CODE_INPUTS.PostToolBatch.tool_calls[0] as { tool_input: object }).tool_input)).toBe(true);
+    expect(Object.isFrozen(CLAUDE_CODE_INPUTS.PostToolBatch.tool_calls)).toBe(true);
+    expect(Object.isFrozen(CODEX_INPUTS.PreToolUse.tool_input)).toBe(true);
+    // the copies are not frozen
+    expect(Object.isFrozen(hostInputObject("codex", "PreToolUse"))).toBe(false);
   });
 });
 
@@ -88,9 +112,19 @@ describe("each input through the real codec", () => {
 });
 
 describe("hostInput", () => {
+  test("Claude Code's text ends in one LF, as it writes to stdin; Codex's has none", () => {
+    for (const event of hostEvents("claude-code")) {
+      const text = hostInput("claude-code", event);
+      expect(text.endsWith("}\n")).toBe(true);
+      expect(text.indexOf("\n")).toBe(text.length - 1);
+    }
+    for (const event of hostEvents("codex")) expect(hostInput("codex", event).endsWith("}")).toBe(true);
+    expect(JSON.parse(hostInput("claude-code", "Stop"))).toEqual(hostInputObject("claude-code", "Stop"));
+  });
+
   test("compact JSON, the event name always the given one", () => {
     const text = hostInput("claude-code", "SessionStart");
-    expect(text).not.toContain("\n");
+    expect(text.trimEnd()).not.toContain("\n");
     expect(JSON.parse(text).hook_event_name).toBe("SessionStart");
     expect(JSON.parse(hostInput("claude-code", "SessionStart", { hook_event_name: "Other" })).hook_event_name).toBe("SessionStart");
   });
@@ -107,8 +141,10 @@ describe("hostInput", () => {
     expect((hostInputObject("codex", "PreToolUse") as { tool_input: { command: string } }).tool_input.command).toBe("bun test ./test/");
   });
 
-  test("Claude Code takes any event name, Codex only its five", () => {
+  test("Claude Code takes any event name, with the common keys only; Codex only its five", () => {
     expect(JSON.parse(hostInput("claude-code", "InstructionsLoaded"))).toMatchObject({ hook_event_name: "InstructionsLoaded", session_id: expect.any(String) });
+    expect(Object.keys(hostInputObject("claude-code", "Stop")).sort()).toEqual(["cwd", "hook_event_name", "session_id", "transcript_path"]);
+    expect(hostInputObject("claude-code", "Stop", { stop_hook_active: true })).toMatchObject({ stop_hook_active: true });
     expect(() => hostInput("codex", "PreCompact")).toThrow(/Codex has no event "PreCompact"/);
     expect(hostEvents("claude-code")).toHaveLength(7);
     expect(hostEvents("codex")).toHaveLength(5);

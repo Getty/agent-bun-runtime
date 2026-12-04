@@ -19,8 +19,8 @@ export function hostEvents(host: Host): string[] {
  * What a hook of `host` reads on stdin for `event`, as the object. `fields` is laid over the
  * base of the event: a key replaces the base's, a key with the value `undefined` removes it.
  * `hook_event_name` is always `event`. The result is a copy: change it freely. Claude Code takes any other event name, with the
- * common keys only (the codec decodes it generically); Codex throws for an event it has no
- * rules for.
+ * keys every event has (`session_id`, `transcript_path`, `cwd`; the codec decodes it
+ * generically), the rest through `fields`; Codex throws for an event it has no rules for.
  */
 export function hostInputObject(host: Host, event: string, fields: Record<string, unknown> = {}): JsonObject {
   const table = TABLES[host];
@@ -33,9 +33,13 @@ export function hostInputObject(host: Host, event: string, fields: Record<string
   return structuredClone(merged);
 }
 
-/** {@link hostInputObject} as compact JSON, the text a host writes to stdin. */
+/**
+ * {@link hostInputObject} as the text a host writes to stdin: compact JSON, and for Claude
+ * Code one LF after it (`JSON.stringify` plus a line feed, fixture README "Byte conventions");
+ * Codex writes none.
+ */
 export function hostInput(host: Host, event: string, fields: Record<string, unknown> = {}): string {
-  return JSON.stringify(hostInputObject(host, event, fields));
+  return JSON.stringify(hostInputObject(host, event, fields)) + (host === "claude-code" ? "\n" : "");
 }
 
 interface EventRule {
@@ -66,7 +70,11 @@ const RULES: Record<Host, Readonly<Record<string, EventRule>>> = {
   },
 };
 
-/** What the codec of `host` delivers for `event`; an event without rules gives `{}`. */
+/**
+ * What the codec of `host` delivers for `event`; an event without rules gives `{}`. This
+ * table mirrors the codecs and is held by test/testing/rules.test.ts, which drives `main()`
+ * with every effect on every event and compares: a change in a codec fails there.
+ */
 export function eventRule(host: Host, event: string): EventRule {
   const rules = RULES[host];
   return Object.hasOwn(rules, event) ? rules[event]! : {};
