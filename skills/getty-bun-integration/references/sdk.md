@@ -19,13 +19,14 @@ the per-event codec tables and their source references are in the release's `REA
 ## Package and imports
 
 ESM plus type declarations, Bun only, no runtime dependencies, nothing happens on import.
-Three exports:
+Four exports:
 
 | Import | What |
 |---|---|
 | `@getty/agent-bun-runtime` | `main`, `AgentRuntimeError`, `DEFAULT_MAX_INPUT_BYTES`, the types |
 | `@getty/agent-bun-runtime/codex` | `codex: HookCodec` |
 | `@getty/agent-bun-runtime/claude-code` | `claudeCode: HookCodec` |
+| `@getty/agent-bun-runtime/testing` | The test kit, for test files only ([Testing](#testing), from 0.3.0) |
 
 `HookCodec` is opaque: pass one of these two to `main()`; a plugin cannot implement one
 (anything else is `INTERNAL_ERROR`). The SDK is bundled into the entry
@@ -223,6 +224,20 @@ test("PreToolUse: rm -rf is denied with a reason", async () => {
   an event the codec does not support.
 - Pass `env` and `cwd`: without them the test runner's `process.env` and
   `process.cwd()` reach the handler.
+
+**The test kit** (from 0.3.0): `@getty/agent-bun-runtime/testing` is the same package's
+export for test files. `hostInput(host, event, fields)` gives a valid hook object for each
+Claude Code and Codex event instead of hand-written JSON, `sandbox`, `starter` and
+`readySlot` give the temporary `GETTY_HOME`/`HOME` and a ready slot without a download,
+`expectHostOutput` and `expectHookFailure` check the host's output rules, and
+`pinMatches(pkgPath)` the pin. Call `cleanupAll` in the test file (`afterEach` or `afterAll`):
+it removes every sandbox made with `sandbox()` and every `track()`ed function, and the
+`conformance()` suite cleans up its own sandbox only. `conformance({ host, events, entry, options, onFailure })`
+runs one shared set of scenarios (process mode on the bundle, in-process mode on your
+`options(argv)` with the handler replaced; keep the `MainOptions` apart from the start in
+your entry to get the second). Import it from test files only, never from a hook entry; a
+hook bundle stays free of it. Its inputs are valid for the codecs, not host recordings: record
+real payloads for what your handler reads from them (README, "Testing a hook").
 
 **The bundled entry through the starter**, as a process: `sh bootstrap/getty-bun.sh run
 dist/hook.js <host>` with the payload on stdin, checking stdout byte for byte and the exit

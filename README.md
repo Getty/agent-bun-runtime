@@ -65,10 +65,11 @@ not read its own package files, and importing it does nothing by itself.
 
 ### Public API
 
-Three exports: the package root, `@getty/agent-bun-runtime/codex` with the Codex codec
-`codex: HookCodec` ([below](#the-codex-codec)), and `@getty/agent-bun-runtime/claude-code`
-with the Claude Code codec `claudeCode: HookCodec` ([below](#the-claude-code-codec)). The
-root:
+Four exports: the package root, `@getty/agent-bun-runtime/codex` with the Codex codec
+`codex: HookCodec` ([below](#the-codex-codec)), `@getty/agent-bun-runtime/claude-code`
+with the Claude Code codec `claudeCode: HookCodec` ([below](#the-claude-code-codec)), and
+`@getty/agent-bun-runtime/testing`, the test kit for consumers' test files
+([below](#testing-a-hook-gettyagent-bun-runtimetesting)). The root:
 
 ```ts
 // values
@@ -478,6 +479,92 @@ All hook output goes through one function that writes it once and writes nothing
 is empty: Bun 1.4.5 on Windows fails an empty `Bun.write` to a stdout pipe with `EINVAL`
 (CI 45572032454). Handlers must not write to stdout themselves; diagnostics go to
 stderr.
+
+### Testing a hook: `@getty/agent-bun-runtime/testing`
+
+The kit a consumer's test files import ([ADR 0013](docs/adr/0013-test-kit-in-the-sdk.md)).
+It runs under `bun test` with the plugin's pinned Bun and holds what each consumer used to
+build for itself. It is for test files only: no hook entry imports it, a hook bundle stays
+as it was, and only `conformance()` imports `bun:test`.
+
+| Export | What it does |
+|---|---|
+| `sandbox({ root, mirror?, extraEnv? })`, `useMirror`, `cleanupAll`, `track` | A fresh temporary directory with its own `HOME`, `GETTY_HOME`, `CODEX_HOME` and cache dirs; `root` is your plugin root (its `bootstrap/` holds your starters), used where it is. Call `afterEach(cleanupAll)` at the top of a test file. `cleanupAll` removes every sandbox made with `sandbox()` and runs every function given to `track()`, last in first out, since its previous run, whichever test file or helper made them. The sandbox of a `conformance()` suite is not among them: the suite removes its own at its end. |
+| `starter(sb, args, opts?)`, `starterCmd`, `starterKind`, `status(sb)` | Calls `getty-bun.sh` or `.ps1` (`GETTY_BUN_TEST_STARTER=sh|powershell|pwsh`) from the sandbox; throws on a timeout and on a starter exit 2. |
+| `readySlot(sb)` | Publishes a slot the starter calls ready, without a download: `bin/bun` is the Bun running the test. |
+| `run(cmd, opts)`, `killTree` | A bounded process run: stdout, stderr, exit code, `keepStdinOpen` (how a host leaves stdin), tree kill on Windows. |
+| `hostInput(host, event, fields?)`, `hostInputObject`, `hostEvents` | A valid hook object as a host writes it: the 7 Claude Code events (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolBatch`, `PreCompact`, `CwdChanged`; any other name gets the keys every event has, `session_id`, `transcript_path` and `cwd`, and what else it carries is for `fields`) and the 5 Codex events (`SessionStart`, `SubagentStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`). `fields` overlays keys; `undefined` removes one. `hostInput` is the stdin text: for Claude Code compact JSON and one LF, as the host writes it; for Codex compact JSON without one. `hostInputObject` is the object. The tables behind them (`CLAUDE_CODE_INPUTS`, `CODEX_INPUTS`, `CLAUDE_CODE_GENERIC_INPUT`) are frozen. |
+| `eventRule(host, event)` | What the codec of `host` delivers for `event` (the placement of `add-context`, `tool-permission`, plain-text `compaction-instructions`). It mirrors the codecs, a copy held by a test that drives `main()` with every effect on every event: use it to choose scenarios, not as the codec's specification. |
+| `expectHostOutput(host, event, result)`, `expectHookFailure(result, onFailure, code?)` | The host's rules for what a hook prints (empty, one JSON object and one LF, no CR, `PreCompact` as plain text) and for a failed hook (the exit of `onFailure`, empty stdout, one `agent-bun-runtime: <CODE>: ` line). They throw an `Error`. |
+| `makeHostile`, `hostileEnv`, `markersLeft` | The hostile project of the gate: a `bunfig.toml` preload, `[define]`, `.env.local` and `BUN_OPTIONS` that must not reach a hook started through the starter. |
+| `startServer(routes, opts?)`, `archivePath` | A local archive server for `GETTY_BUN_MIRROR` (ranges, cuts). |
+| `pinMatches(pkgPath, opts?)` | `gettyBun` in `package.json` against the starters' pin blocks and the running Bun, offline; throws with every finding. |
+| `conformance({ host, events, entry?, options?, ... })` | The scenario suite, below. |
+
+```ts
+import { afterEach, expect, test } from "bun:test";
+import { cleanupAll, hostInput, readySlot, sandbox, starter } from "@getty/agent-bun-runtime/testing";
+
+afterEach(cleanupAll);
+
+test("the hook ends and answers through the starter", async () => {
+  const sb = await sandbox({ root: process.cwd() });
+  await readySlot(sb);
+  const r = await starter(sb, ["run", "dist/hook.js", "claude-code", "SessionStart"], {
+    stdin: hostInput("claude-code", "SessionStart"),
+    keepStdinOpen: true,
+  });
+  expect(r.code).toBe(0);
+});
+```
+
+**`conformance()`** registers one set of scenarios per event, so that "this hook answers this
+event as the host requires" means the same for every plugin. Call it at the top level of a
+test file. It has two modes; give one or both:
+
+- `entry` (process mode): the bundled artifact as a process, under the running Bun or, with
+  `via: "starter"`, through `getty-bun.sh run` on a ready slot. It checks the answer to valid
+  input with stdin left open, six malformed inputs (empty, text, array, string, truncated,
+  no `hook_event_name`: `HOOK_INPUT_INVALID`, the failure exit of `onFailure`, one stderr
+  line), input over `maxInputBytes` (skipped, with the reason, when the bound is over 8 MiB)
+  and, on Windows only, input with CRLF line breaks and no CR in the answer. Off Windows the
+  CRLF scenario is registered as a skip whose name and console line say it is not checked
+  there. Whether a host or shell on Windows ever writes CRLF into the hook input is not
+  checked either (both hosts write compact JSON). The answer to valid input may carry no
+  `agent-bun-runtime: <CODE>: ` line: with `onFailure: "silent"` a failed hook ends with exit 0
+  and empty stdout, and that line is all that shows it. `entry` must be an absolute path (with
+  `via: "starter"` inside `root`, which on Windows means on the same drive).
+- `options` (in-process mode): your `options(argv)`, the `MainOptions` your entry passes to
+  `main()`, kept apart from the start. The suite replaces the handler and drives `main()`
+  with injected stdin and stdout: no decision, `add-context` at the event's placement and at
+  256 KiB, a `PreToolUse` deny, `PreCompact` instructions, a throwing handler
+  (`HANDLER_FAILED`), an effect the event cannot carry (`HOOK_EFFECT_UNSUPPORTED`), invalid
+  input never reaching the handler, and that the options name the host's codec and agree with
+  your declared `onFailure` and `maxInputBytes`; refused compaction text (empty:
+  `HOOK_EFFECT_INVALID`; blank or starting with `{`, also after white space:
+  `HOOK_EFFECT_UNSUPPORTED`); and that `options` returns null for the arguments of the other
+  host. An entry that serves both hosts says so with `hosts: ["claude-code", "codex"]`.
+
+```ts
+import { conformance } from "@getty/agent-bun-runtime/testing";
+import { join } from "node:path";
+import { options } from "../src/options.js";
+
+conformance({
+  host: "claude-code",
+  events: ["SessionStart", "UserPromptSubmit", "PreCompact"],
+  entry: join(import.meta.dir, "..", "dist", "hook.js"),
+  argv: (event) => ["claude-code", event],
+  env: (sb) => ({ CLAUDE_PLUGIN_DATA: join(sb.tmp, "data") }),
+  options: (argv) => options(argv),
+  onFailure: "silent",
+});
+```
+
+Evidence: the kit's host input is synthetic and valid for the codecs; the fixtures it is
+compared with are schema-checked or recorded (`test/fixtures/*/README.md`). A conformance
+run proves the codec and the hook's wiring through real pipes, not a host, and its Windows
+scenario has not run on Windows yet (not checked).
 
 ### Developing
 

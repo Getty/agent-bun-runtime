@@ -18,3 +18,4 @@ edited in place except the status line.
 | [0010](0010-claude-code-on-windows-cmd-polyglot.md) | Claude Code on Windows through a dot-sourced `.cmd` polyglot that runs `getty-bun.ps1`; no native shim | accepted |
 | [0011](0011-release-0.2.0-interface.md) | 0.2.0: slot-first target, transpiler cache `0`, `run-ready`, resumable download, `-` arguments on Windows, macOS, `gettyBun.platforms`, `onFailure: "silent"`, the long-lived stdio server entry | accepted |
 | [0012](0012-release-0.2.1-compaction-and-tool-batch.md) | 0.2.1: effect `compaction-instructions` (plain text on Claude Code `PreCompact`), placement `tool-batch-result` (`PostToolBatch`) | accepted |
+| [0013](0013-test-kit-in-the-sdk.md) | The test kit is the SDK export `./testing`, isolated from the hook path; the bootstrap harness is copied with a drift test, not shared | accepted |
