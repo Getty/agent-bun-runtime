@@ -44,9 +44,13 @@ bootstrap suite imports.
   internals), the raw-TCP "end" cut of the server (Windows PowerShell 5.1), and the fixture
   archives under `.dev/`.
 - **Drift test instead of sharing.** `test/testing/drift.test.ts` runs the kit's functions and
-  the harness's on the same inputs (environment, PATH, command lines, process results, server
-  answers, the hostile project) and fails where they differ. A change to either copy that the
-  other does not follow breaks the sdk job.
+  the harness's on the same inputs (`buildEnv`, `pathWithoutBun`, `starterCmd`, `run`,
+  `startServer` and `archivePath`, the hostile project of the gate's support) and fails where
+  they differ. A change to one of these that the other copy does not follow breaks the sdk job.
+  Not compared: `starter`, `status`, `killTree`, the cleanup list and the server's cut. The
+  starter helpers are exercised against this repository's own starter by
+  `test/testing/starter.test.ts`; the other three have kit tests of their own (timeout kill, cleanup order, the cut), so a
+  change to them in the harness alone is not caught.
 - **The conformance suite has two modes**, because a bundled entry carries its handler and
   can show only what its input provokes: process mode (the bundle as a process, directly or
   through `getty-bun.sh run`) and in-process mode (the consumer's `options(argv)` with the

@@ -489,11 +489,12 @@ as it was, and only `conformance()` imports `bun:test`.
 
 | Export | What it does |
 |---|---|
-| `sandbox({ root, mirror?, extraEnv? })`, `useMirror`, `cleanupAll`, `track` | A fresh temporary directory with its own `HOME`, `GETTY_HOME`, `CODEX_HOME` and cache dirs; `root` is your plugin root (its `bootstrap/` holds your starters), used where it is. Call `afterEach(cleanupAll)` at the top of a test file. |
+| `sandbox({ root, mirror?, extraEnv? })`, `useMirror`, `cleanupAll`, `track` | A fresh temporary directory with its own `HOME`, `GETTY_HOME`, `CODEX_HOME` and cache dirs; `root` is your plugin root (its `bootstrap/` holds your starters), used where it is. Call `afterEach(cleanupAll)` at the top of a test file. `cleanupAll` removes every sandbox made with `sandbox()` and runs every function given to `track()`, last in first out, since its previous run, whichever test file or helper made them. The sandbox of a `conformance()` suite is not among them: the suite removes its own at its end. |
 | `starter(sb, args, opts?)`, `starterCmd`, `starterKind`, `status(sb)` | Calls `getty-bun.sh` or `.ps1` (`GETTY_BUN_TEST_STARTER=sh|powershell|pwsh`) from the sandbox; throws on a timeout and on a starter exit 2. |
 | `readySlot(sb)` | Publishes a slot the starter calls ready, without a download: `bin/bun` is the Bun running the test. |
 | `run(cmd, opts)`, `killTree` | A bounded process run: stdout, stderr, exit code, `keepStdinOpen` (how a host leaves stdin), tree kill on Windows. |
-| `hostInput(host, event, fields?)`, `hostInputObject`, `hostEvents` | A valid hook object as a host writes it: the 7 Claude Code events (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolBatch`, `PreCompact`, `CwdChanged`; any other name gets the common keys) and the 5 Codex events (`SessionStart`, `SubagentStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`). `fields` overlays keys; `undefined` removes one. |
+| `hostInput(host, event, fields?)`, `hostInputObject`, `hostEvents` | A valid hook object as a host writes it: the 7 Claude Code events (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolBatch`, `PreCompact`, `CwdChanged`; any other name gets the keys every event has, `session_id`, `transcript_path` and `cwd`, and what else it carries is for `fields`) and the 5 Codex events (`SessionStart`, `SubagentStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`). `fields` overlays keys; `undefined` removes one. `hostInput` is the stdin text: for Claude Code compact JSON and one LF, as the host writes it; for Codex compact JSON without one. `hostInputObject` is the object. The tables behind them (`CLAUDE_CODE_INPUTS`, `CODEX_INPUTS`, `CLAUDE_CODE_GENERIC_INPUT`) are frozen. |
+| `eventRule(host, event)` | What the codec of `host` delivers for `event` (the placement of `add-context`, `tool-permission`, plain-text `compaction-instructions`). It mirrors the codecs, a copy held by a test that drives `main()` with every effect on every event: use it to choose scenarios, not as the codec's specification. |
 | `expectHostOutput(host, event, result)`, `expectHookFailure(result, onFailure, code?)` | The host's rules for what a hook prints (empty, one JSON object and one LF, no CR, `PreCompact` as plain text) and for a failed hook (the exit of `onFailure`, empty stdout, one `agent-bun-runtime: <CODE>: ` line). They throw an `Error`. |
 | `makeHostile`, `hostileEnv`, `markersLeft` | The hostile project of the gate: a `bunfig.toml` preload, `[define]`, `.env.local` and `BUN_OPTIONS` that must not reach a hook started through the starter. |
 | `startServer(routes, opts?)`, `archivePath` | A local archive server for `GETTY_BUN_MIRROR` (ranges, cuts). |
@@ -527,14 +528,22 @@ test file. It has two modes; give one or both:
   no `hook_event_name`: `HOOK_INPUT_INVALID`, the failure exit of `onFailure`, one stderr
   line), input over `maxInputBytes` (skipped, with the reason, when the bound is over 8 MiB)
   and, on Windows only, input with CRLF line breaks and no CR in the answer. Off Windows the
-  CRLF scenario is registered as a skip whose name and console line give the reason.
+  CRLF scenario is registered as a skip whose name and console line say it is not checked
+  there. Whether a host or shell on Windows ever writes CRLF into the hook input is not
+  checked either (both hosts write compact JSON). The answer to valid input may carry no
+  `agent-bun-runtime: <CODE>: ` line: with `onFailure: "silent"` a failed hook ends with exit 0
+  and empty stdout, and that line is all that shows it. `entry` must be an absolute path (with
+  `via: "starter"` inside `root`, which on Windows means on the same drive).
 - `options` (in-process mode): your `options(argv)`, the `MainOptions` your entry passes to
   `main()`, kept apart from the start. The suite replaces the handler and drives `main()`
   with injected stdin and stdout: no decision, `add-context` at the event's placement and at
   256 KiB, a `PreToolUse` deny, `PreCompact` instructions, a throwing handler
   (`HANDLER_FAILED`), an effect the event cannot carry (`HOOK_EFFECT_UNSUPPORTED`), invalid
   input never reaching the handler, and that the options name the host's codec and agree with
-  your declared `onFailure` and `maxInputBytes`.
+  your declared `onFailure` and `maxInputBytes`; refused compaction text (empty:
+  `HOOK_EFFECT_INVALID`; blank or starting with `{`, also after white space:
+  `HOOK_EFFECT_UNSUPPORTED`); and that `options` returns null for the arguments of the other
+  host. An entry that serves both hosts says so with `hosts: ["claude-code", "codex"]`.
 
 ```ts
 import { conformance } from "@getty/agent-bun-runtime/testing";
@@ -555,7 +564,7 @@ conformance({
 Evidence: the kit's host input is synthetic and valid for the codecs; the fixtures it is
 compared with are schema-checked or recorded (`test/fixtures/*/README.md`). A conformance
 run proves the codec and the hook's wiring through real pipes, not a host, and its Windows
-scenario has not run on Windows yet.
+scenario has not run on Windows yet (not checked).
 
 ### Developing
 
