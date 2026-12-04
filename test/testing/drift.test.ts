@@ -114,7 +114,7 @@ describe("the kit against the gate's support", () => {
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else out[p.replace(base, "<base>").replaceAll("\\", "/")] = readFileSync(p, "utf8").replaceAll(base.replaceAll("\\", "/"), "<base>").replaceAll(base, "<base>");
+        else out[p.replace(base, "<base>").replaceAll("\\", "/")] = readFileSync(p, "utf8").replaceAll(base.replaceAll("\\", "/"), "<base>").replaceAll(base.replaceAll("\\", "\\\\"), "<base>").replaceAll(base, "<base>");
       }
     };
     walk(dir);
