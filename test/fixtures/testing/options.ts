@@ -30,6 +30,8 @@ export function handle(event: string | undefined): HookEffect {
 export interface Settings {
   readonly onFailure?: FailurePolicy;
   readonly maxInputBytes?: number;
+  /** The handler throws on every event (a hook that fails silently under onFailure "silent"). */
+  readonly throws?: boolean;
 }
 
 /** main() options for argv, or null when argv names a host this entry does not serve. */
@@ -38,7 +40,10 @@ export function options(argv: readonly string[], settings: Settings = {}): MainO
   if (host !== "claude-code" && host !== "codex") return null;
   return {
     codec: host === "codex" ? codex : claudeCode,
-    handler: () => handle(event),
+    handler: () => {
+      if (settings.throws === true) throw new Error("sample consumer: the handler throws");
+      return handle(event);
+    },
     onFailure: settings.onFailure ?? "silent",
     maxInputBytes: settings.maxInputBytes ?? 64 * 1024,
   };

@@ -19,14 +19,14 @@
 // test is not a host record). The CRLF scenario needs Windows and is skipped elsewhere, with
 // its reason in the test name and on the console.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { isAbsolute } from "node:path";
 import { DEFAULT_MAX_INPUT_BYTES } from "../input.js";
 import { main, type FailurePolicy, type MainOptions } from "../main.js";
-import { relative } from "node:path";
-import { cleanupAll } from "./env.js";
+import { removeTree } from "./env.js";
 import { eventRule, expectHookFailure, expectHostOutput, hostEvents, hostInput, type Host } from "./host.js";
 import { run, type RunResult } from "./run.js";
-import { sandbox, type Sandbox } from "./sandbox.js";
-import { readySlot, starter, starterCmd } from "./starter.js";
+import { createSandbox, type Sandbox } from "./sandbox.js";
+import { entryForStarter, readySlot, starter } from "./starter.js";
 
 export interface ConformanceEntry {
   /** The host whose events and rules apply. */
@@ -53,11 +53,18 @@ export interface ConformanceEntry {
 
   /** In-process mode: the entry's `MainOptions` for the arguments after the entry, or null for another host. */
   readonly options?: (argv: string[]) => MainOptions | null;
+  /**
+   * The hosts `options` serves. Default: `[host]`, and then `options` must return null when
+   * the argument that names `host` names the other host. Name both for an entry that serves both.
+   */
+  readonly hosts?: readonly Host[];
 }
 
 const OVERSIZE_LIMIT = 8 * 1024 * 1024;
 const BOUND_MS = 30_000;
 const TEXT = "Grüße from the conformance suite\n";
+// the line main() writes for a failed hook, `agent-bun-runtime: <CODE>: <message>`
+const RUNTIME_ERROR_LINE = /^agent-bun-runtime: [A-Z_]+: .*$/m;
 
 /** A test that is registered either way; when `cond` is false it is skipped, its name and the console say why. */
 function testWhen(cond: boolean, reason: string, name: string, fn: () => Promise<void> | void): void {
@@ -75,6 +82,9 @@ export function conformance(c: ConformanceEntry): void {
     throw new Error("conformance(): give `entry` (process mode), `options` (in-process mode) or both");
   }
   if (c.events.length === 0) throw new Error("conformance(): `events` is empty");
+  if (c.entry !== undefined && !isAbsolute(c.entry)) {
+    throw new Error(`conformance(): \`entry\` must be an absolute path, got ${JSON.stringify(c.entry)}`);
+  }
   if (c.host === "codex") {
     const known = hostEvents("codex");
     for (const event of c.events) {
@@ -90,20 +100,18 @@ export function conformance(c: ConformanceEntry): void {
 
   describe(`getty-bun conformance: ${c.name ?? c.entry ?? "in-process"} (${c.host})`, () => {
     let sb: Sandbox;
+    // The suite's own sandbox, off the module's cleanup list: a test file's `afterEach(cleanupAll)`
+    // must not remove it between two scenarios, and this suite's end must not remove the test
+    // file's own sandboxes.
     beforeAll(async () => {
-      sb = await sandbox({ root: c.root ?? process.cwd() });
+      sb = await createSandbox({ root: c.root ?? process.cwd() });
       if (c.via === "starter") await readySlot(sb);
     });
-    afterAll(cleanupAll);
+    afterAll(async () => {
+      if (sb !== undefined) await removeTree(sb.tmp);
+    });
 
     const hookEnv = (): Record<string, string> => (typeof c.env === "function" ? c.env(sb) : { ...(c.env ?? {}) });
-
-    // The starter resolves `run <entry>` against the plugin root, so it takes a root-relative path with "/".
-    const rootRelative = (entry: string): string => {
-      const rel = relative(sb.root, entry).replaceAll("\\", "/");
-      if (rel.startsWith("../") || rel === "..") throw new Error(`via "starter": the entry ${entry} is outside the plugin root ${sb.root}`);
-      return rel;
-    };
 
     // One run of the bundled entry for `event` with `stdin`; a host leaves stdin open unless `closed`.
     async function exec(event: string, stdin: string, closed = false): Promise<RunResult> {
@@ -112,7 +120,7 @@ export function conformance(c: ConformanceEntry): void {
       const env = { ...sb.env, BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", ...hookEnv() };
       const r =
         c.via === "starter"
-          ? await starter(sb, ["run", rootRelative(entry), ...args], { stdin, keepStdinOpen: !closed, env, timeoutMs: BOUND_MS - 5000 })
+          ? await starter(sb, ["run", entryForStarter(sb.root, entry), ...args], { stdin, keepStdinOpen: !closed, env, timeoutMs: BOUND_MS - 5000 })
           : await run([process.execPath, entry, ...args], {
               env,
               cwd: sb.cwd,
@@ -127,8 +135,13 @@ export function conformance(c: ConformanceEntry): void {
     if (c.entry !== undefined) {
       describe("process mode", () => {
         for (const event of c.events) {
-          test(`${event}: valid input, stdin left open: the entry ends, exit 0, output follows the host rules`, async () => {
-            expectHostOutput(c.host, event, await exec(event, hostInput(c.host, event)));
+          test(`${event}: valid input, stdin left open: the entry ends, exit 0, output follows the host rules, no failure line`, async () => {
+            const r = await exec(event, hostInput(c.host, event));
+            expectHostOutput(c.host, event, r);
+            // onFailure "silent" ends a failed hook with exit 0 and empty stdout, which is a valid answer:
+            // its one stderr line is all that tells a hook that failed from one that decided nothing
+            const failure = RUNTIME_ERROR_LINE.exec(r.err);
+            if (failure !== null) throw new Error(`the hook failed on valid input and ended with exit ${r.code}: ${failure[0]}\nstderr: ${r.err}`);
           }, BOUND_MS);
 
           const bad: Array<[string, string]> = [
@@ -159,11 +172,13 @@ export function conformance(c: ConformanceEntry): void {
             },
           );
 
-          // CRLF: a Windows host or shell may write the hook object with CRLF line breaks. The
-          // JSON of the answer must not carry a CR. Only Windows shows the difference; not run here.
+          // CRLF: whether a host or shell on Windows ever writes the hook object with CRLF line
+          // breaks is not checked (both hosts write compact JSON, so the input has no line
+          // break inside); the scenario checks that a hook which gets CRLF anyway reads it and
+          // answers without a CR. Only Windows is tested for it; not run elsewhere.
           testWhen(
             process.platform === "win32",
-            "needs Windows: CRLF handling of pipes and shells shows only on windows-latest or a Windows host",
+            "not checked off Windows: the scenario runs on windows-latest or a Windows host only",
             `${event}: input with CRLF line breaks: exit 0, no CR in the output`,
             async () => {
               const pretty = JSON.stringify(JSON.parse(hostInput(c.host, event)), null, 2).replaceAll("\n", "\r\n");
@@ -218,6 +233,22 @@ export function conformance(c: ConformanceEntry): void {
           }
         });
 
+        // an entry that serves one host answers the arguments of the other with null (its start
+        // then refuses them); `hosts` names an entry that serves both
+        const served = c.hosts ?? [c.host];
+        for (const other of (["claude-code", "codex"] as const).filter((h) => !served.includes(h))) {
+          const event = c.events[0]!;
+          const foreign = argvOf(event).map((arg) => (arg === c.host ? other : arg));
+          testWhen(
+            foreign.some((arg, i) => arg !== argvOf(event)[i]),
+            `the arguments ${JSON.stringify(argvOf(event))} do not name the host ${c.host}, so there is no foreign host to try`,
+            `the options of the host ${c.host} return null for the arguments of ${other}`,
+            () => {
+              expect(c.options!(foreign)).toBeNull();
+            },
+          );
+        }
+
         for (const event of c.events) {
           const rule = eventRule(c.host, event);
           const policy = (): FailurePolicy => policyOf(event);
@@ -261,6 +292,20 @@ export function conformance(c: ConformanceEntry): void {
               expectHostOutput(c.host, event, { code: d.code, out: d.out, err: d.err });
               expect(d.out).toBe("keep the file names\n");
             });
+            // text the host would misread or drop is refused, never written
+            const refused: Array<[string, string, string]> = [
+              ["empty text", "", "HOOK_EFFECT_INVALID"],
+              ["blank text", " \n\t", "HOOK_EFFECT_UNSUPPORTED"],
+              ["text starting with a brace", "{", "HOOK_EFFECT_UNSUPPORTED"],
+              ["text starting with a brace after white space", "\n  {\"a\":1}", "HOOK_EFFECT_UNSUPPORTED"],
+            ];
+            for (const [what, text, code] of refused) {
+              test(`${event}: compaction-instructions with ${what}: ${code}, the failure exit of onFailure, empty stdout`, async () => {
+                const d = await drive(event, () => ({ kind: "compaction-instructions", text }));
+                expectHookFailure({ code: d.code, out: d.out, err: d.err }, policy(), code);
+                expect(d.writes).toBe(0);
+              });
+            }
           }
 
           test(`${event}: a throwing handler: the failure exit of onFailure, empty stdout, one HANDLER_FAILED line`, async () => {

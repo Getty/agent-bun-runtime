@@ -35,11 +35,14 @@ export interface SandboxOptions {
   readonly extraEnv?: Record<string, string>;
 }
 
-/** Makes a sandbox and registers its removal for {@link cleanupAll}. */
-export async function sandbox(options: SandboxOptions): Promise<Sandbox> {
+/**
+ * Makes a sandbox without registering its removal: the caller removes `tmp`. The conformance
+ * suite uses it, so that its own sandbox is neither on the module's cleanup list (where a test
+ * file's `afterEach(cleanupAll)` would remove it mid-suite) nor removed by it.
+ */
+export async function createSandbox(options: SandboxOptions): Promise<Sandbox> {
   // long names: 8.3 names such as RUNNER~1 are not what a path comparison expects
   const tmp = realpathSync.native(await mkdtemp(join(tmpdir(), "getty-bun-testing-")));
-  track(() => removeTree(tmp));
   const userHome = join(tmp, "user-home");
   const cwd = join(tmp, "cwd");
   await mkdir(userHome, { recursive: true });
@@ -56,6 +59,17 @@ export async function sandbox(options: SandboxOptions): Promise<Sandbox> {
     env: {},
   };
   sb.env = buildEnv(sb, sb.extraEnv);
+  return sb;
+}
+
+/**
+ * Makes a sandbox and registers its removal for {@link cleanupAll}, which removes every
+ * sandbox and tracked function made through this module since its last run, including those
+ * of other helpers in the same test run.
+ */
+export async function sandbox(options: SandboxOptions): Promise<Sandbox> {
+  const sb = await createSandbox(options);
+  track(() => removeTree(sb.tmp));
   return sb;
 }
 

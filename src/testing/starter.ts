@@ -1,6 +1,7 @@
 // Calling the starter under test (`getty-bun.sh`, `getty-bun.ps1`) in a sandbox. Copied from
 // bootstrap/test/lib/harness.ts (ADR 0013), with the plugin root as a parameter.
 import { mkdir, symlink, writeFile, copyFile } from "node:fs/promises";
+import * as nodePath from "node:path";
 import { join } from "node:path";
 import { IS_WIN } from "./env.js";
 import { run, type RunResult } from "./run.js";
@@ -44,6 +45,21 @@ export interface StarterOptions {
   /** Default 120 s. */
   readonly timeoutMs?: number;
   readonly kind?: StarterKind;
+}
+
+/**
+ * The entry as the starter's `run` takes it: relative to the plugin root, written with "/".
+ * Throws for a relative `entry`, one outside `root` and, on Windows, one on another drive
+ * (`relative()` then returns an absolute path, which the starter would join to the root).
+ * `path` is the path module whose rules apply; the default is the running platform's.
+ */
+export function entryForStarter(root: string, entry: string, path: Pick<typeof nodePath, "isAbsolute" | "relative"> = nodePath): string {
+  if (!path.isAbsolute(entry)) throw new Error(`via "starter": the entry must be an absolute path, got ${entry}`);
+  const rel = path.relative(root, entry).replaceAll("\\", "/");
+  if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) {
+    throw new Error(`via "starter": the entry ${entry} is outside the plugin root ${root}`);
+  }
+  return rel;
 }
 
 // The starter's own exit code is never 2; for these commands the exit code is the entry's.
