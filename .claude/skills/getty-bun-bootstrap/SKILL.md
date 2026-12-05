@@ -6,7 +6,10 @@ description: Use when writing, testing or reviewing the getty-bun starters (boot
 # getty-bun bootstrap
 
 The starter is the only thing that installs Bun. It runs before Bun, Node or Python
-exist: `getty-bun.sh` needs POSIX `sh`, `curl` or `wget`, `unzip`, `sha256sum` (or
+exist: `getty-bun.sh` needs POSIX `sh`, `curl` or `wget`, Info-ZIP `unzip`, else `bsdtar`,
+else `python3` (the extractor, run without the caller's `UNZIP`, `UNZIPOPT`, `ZIPINFO`,
+`ZIPINFOOPT`, `TAR_READER_OPTIONS`, `TAR_WRITER_OPTIONS`, python3 with `-I`; never BusyBox's
+`unzip`), `sha256sum` (or
 `shasum -a 256`) and `flock` (macOS: `perl`, which ships there); `getty-bun.ps1` needs Windows PowerShell 5.1 or 7 (skill
 `getty-bun-windows`). Interface and scenarios: [docs/plan.md](../../../docs/plan.md),
 "Starter interface" and "Phase 1 scenarios".
@@ -51,7 +54,7 @@ exist: `getty-bun.sh` needs POSIX `sh`, `curl` or `wget`, `unzip`, `sha256sum` (
   lock descriptor (Windows: dispose the stream) before Bun starts for the entry, so an
   entry never holds the lock (scenario 2b). `getty-bun.sh` has fd 9 open only in the
   install's command group, which ends before the exec of Bun; inside it the download,
-  `unzip` and the staging `bun --version` probe run with `9>&-`. `getty-bun.ps1` disposes
+  the extractor and the staging `bun --version` probe run with `9>&-`. `getty-bun.ps1` disposes
   the stream right after publish, before Bun starts again. In both, only the staging
   probe runs Bun while the lock is held.
 - **Integrity.** SHA256 from the pin block, never from a file next to the archive.
