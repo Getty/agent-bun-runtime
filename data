@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-05T04:46:27Z
+id: 77
+priority: medium
+status: todo
+tags:
+- starter
+- linux
+title: 'Starter: unzip fehlt auf minimalen Linux-Systemen, Ersatzentpacker oder klare
+  Voraussetzung'
+updated: 2026-12-05T04:46:27Z
+---
+
+Befund agent-developer 2026-12-05 (docs/2026-12-05-installationstest.md): In debian:trixie-slim ohne unzip bricht getty-bun.sh bei der Bun-Installation ab (getty-bun: unzip not found on PATH; it is needed to install Bun into ...), Exit 1 bei SessionStart/UserPromptSubmit, alle Bun-Hooks laufen danach leer (Exit 0, 'not installed yet; run-ready skipped'). Mit unzip: Bun wird im Hintergrund installiert, ab der zweiten Sitzung laufen die Hooks. Zu entscheiden: Ersatzentpacker (bsdtar -xf, python3 -m zipfile, busybox unzip, 7z) im Starter, oder Voraussetzung (unzip und curl|wget) dokumentieren. Ein Starter-Fix wäre ein Runtime-Release (rc.2) und neu gerenderte Starter in ACK, ruler, skilletor, agent-irc, loadguard. Nicht vor 1.0-RC.1-Test, aber vor 1.0.
