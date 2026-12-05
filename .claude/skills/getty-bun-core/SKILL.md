@@ -58,8 +58,10 @@ dash -n bootstrap/getty-bun.sh
 ```
 
 Run the suite once more with `sh` resolving to `busybox sh` only with a BusyBox whose
-applets do not shadow `unzip` and `uname` on PATH; Debian's `busybox-static` does, and
-the installs fail there (card `k60`). The polyglot rows take BusyBox from
+applets do not shadow `unzip` and `uname` on PATH. Debian's `busybox-static` does: its
+`unzip` applet fails the starter's `-Z1` probe, so an install there needs `bsdtar` or
+`python3` on PATH and otherwise fails with the candidates line, and its `uname` applet
+beats the suite's fake `uname` (card `k60`). The polyglot rows take BusyBox from
 `GETTY_BUN_TEST_BUSYBOX`. CI (`.github/workflows/ci.yml`)
 adds `shellcheck`, the `ubuntu-24.04-arm` leg, the Windows legs with
 `GETTY_BUN_TEST_STARTER=powershell` and `pwsh`, the real download

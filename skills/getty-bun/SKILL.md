@@ -139,9 +139,12 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   never the pin.
 - **`slot … does not match the pin …`**: `status` shows `mismatch`. Remove that slot
   directory and run `ensure`.
-- **`… not found on PATH`**: the POSIX starter needs `sh`, `curl` or `wget`, `unzip`,
-  `sha256sum` or `shasum`, and on Linux `flock` (util-linux), on macOS the system `perl`,
-  to install; not to run a ready slot.
+- **`no Info-ZIP unzip, bsdtar or python3 found on PATH (BusyBox unzip is not used); one is needed to install Bun into …`**:
+  install one of them (`apt-get install unzip` or `python3`); BusyBox's `unzip` and a
+  `python3` that cannot import `zipfile` (Debian's `python3-minimal`) do not count.
+- **`… not found on PATH`**: the POSIX starter needs `sh`, `curl` or `wget`, the
+  extractor above, `sha256sum` or `shasum`, and on Linux `flock` (util-linux), on macOS
+  the system `perl`, to install; not to run a ready slot.
 - **The entry behaves as if a project setting reached it**: it cannot. The starters run
   `bun --no-install --config=<empty file> --no-env-file <entry>` with `BUN_OPTIONS` and
   the preload, debugger, module-path and code-cache variables removed
