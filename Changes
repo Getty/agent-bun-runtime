@@ -1,6 +1,10 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.3.0-rc.1 2026-12-05 02:45:36Z
+  - Release candidate of 0.3.0: published to npm under the tag next, not
+    latest (bun add @getty/agent-bun-runtime@next); 0.2.2 stays latest.
   - New export @getty/agent-bun-runtime/config (ADR 0015): YAML on Bun.YAML
     and the requires: block of a consumer's configuration. parseYaml(),
     readYamlFile() and stringifyYaml(); strict mode (duplicate keys, anchors
