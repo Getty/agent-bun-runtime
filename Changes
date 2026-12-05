@@ -2,6 +2,24 @@ Revision history for agent-bun-runtime
 
 {{$NEXT}}
 
+0.3.0-rc.2 2026-12-05 17:26:39Z
+  - Release candidate 2 of 0.3.0, npm tag next (0.2.2 stays latest). Only the
+    POSIX starter changes; the SDK is the same as in 0.3.0-rc.1.
+  - getty-bun.sh no longer needs unzip (k77): it lists and extracts Bun's
+    archive with the first usable of Info-ZIP unzip (it must answer
+    "unzip -Z1"), bsdtar and python3 (run with -I, only when it can import
+    zipfile, zlib and shutil). BusyBox unzip is never used: its list drops a
+    leading ../ or / from names. The archive must start with PK\003\004 on
+    every path, and the member check is the same for all three. unzip and
+    bsdtar run without the caller's UNZIP, UNZIPOPT, ZIPINFO, ZIPINFOOPT,
+    TAR_READER_OPTIONS and TAR_WRITER_OPTIONS (the entry still gets them).
+    With no usable extractor an install fails with one line naming the three,
+    before any download. The version probe of a fresh Bun reads /dev/null.
+    New scenario file bootstrap/test/extractors.test.ts; executed in
+    debian:trixie-slim with only python3, only bsdtar, and none.
+  - The template getty-bun.sh.njk is regenerated: consumers re-render their
+    starters from v0.3.0-rc.2.
+
 0.3.0-rc.1 2026-12-05 02:45:36Z
   - Release candidate of 0.3.0: published to npm under the tag next, not
     latest (bun add @getty/agent-bun-runtime@next); 0.2.2 stays latest.
