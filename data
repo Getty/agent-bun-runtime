@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-05T16:07:49Z
+id: 78
+priority: medium
+status: backlog
+tags:
+- sdk
+- bug
+title: 'SDK output.ts: Bun.write(Bun.stdout) verdirbt Ausgabe in umgeleitete Dateien
+  über 1-4 KB'
+updated: 2026-12-05T16:07:49Z
+---
+
+Befund aus loadguard (agent-developer 2026-12-05, docs/briefs/loadguard-latency-limit.report.md, Nachauftrag; loadguard k33): Bun.write(Bun.stdout, ...) schreibt bei Umleitung in eine Datei über 1-4 KB falsch (>> NUL-Bytes vorn, ohne Append überschreibt es). src/output.ts:13 nutzt denselben Weg. Hooks schreiben in eine Pipe (nicht betroffen), aber jede Ausgabe in eine Datei. Prüfen und ggf. writeSync(1, ...) aus node:fs; Test mit Umleitung in Datei und >>. Vor 0.3.0 final.
