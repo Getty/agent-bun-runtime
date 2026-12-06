@@ -9,8 +9,15 @@ The starter is the only thing that installs Bun. It runs before Bun, Node or Pyt
 exist: `getty-bun.sh` needs POSIX `sh`, `curl` or `wget`, Info-ZIP `unzip`, else `bsdtar`,
 else `python3` (the extractor, run without the caller's `UNZIP`, `UNZIPOPT`, `ZIPINFO`,
 `ZIPINFOOPT`, `TAR_READER_OPTIONS`, `TAR_WRITER_OPTIONS`, python3 with `-I`; never BusyBox's
-`unzip`), `sha256sum` (or
-`shasum -a 256`) and `flock` (macOS: `perl`, which ships there); `getty-bun.ps1` needs Windows PowerShell 5.1 or 7 (skill
+`unzip`; else Info-ZIP `unzip` from the distribution's package, fetched into staging on
+Debian and Ubuntu, and not as root on Fedora and the RHEL family, on apt without package
+lists after an `apt-get update` into private lists in staging, signature-checked, bounded,
+under the download's watch; ADR 0016), `sha256sum` (or
+`shasum -a 256`) and `flock` (macOS: `perl`, which ships there); without a fetcher or
+extractor its one line ends with the distribution's package command. Every install, by a
+hook or by hand, ends by its start plus the lock wait plus 270 s (`date +%s`; apt at most
+180 s, dnf at most 240 s and never more than the time left minus 60 s, Bun's download the
+rest, curl `--max-time` or wget under `timeout --foreground`; the `.part` stays; ADR 0016). `getty-bun.ps1` needs Windows PowerShell 5.1 or 7 (skill
 `getty-bun-windows`). Interface and scenarios: [docs/plan.md](../../../docs/plan.md),
 "Starter interface" and "Phase 1 scenarios".
 

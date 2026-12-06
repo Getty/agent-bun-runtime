@@ -1,6 +1,6 @@
 # The SDK for plugin authors
 
-`@getty/agent-bun-runtime` 0.3.0 ("from 0.2.x" or "from 0.3.0" marks what came after
+`@getty/agent-bun-runtime` 0.3.1 ("from 0.2.x" or "from 0.3.0" marks what came after
 0.1.0): what a plugin's hook entry uses. The full API listing,
 the per-event codec tables and their source references are in the release's `README.md`,
 "The SDK"; the decisions in ADR 0009. This page is the author's path through them.
@@ -189,7 +189,7 @@ the host can read a truncated object or text after a successful exit (source-che
 
 | Name | Where | Means |
 |---|---|---|
-| `@getty/agent-bun-runtime` version | the consumer's dependencies | The SDK; matches the `ref` of the skill source (`0.3.0` and `v0.3.0`) |
+| `@getty/agent-bun-runtime` version | the consumer's dependencies | The SDK; matches the `ref` of the skill source (`0.3.1` and `v0.3.1`) |
 | `gettyBun.bunVersion` | the consumer's `package.json` | The exact Bun; equals the starters' pin block and `vars.bun_version` |
 | `gettyBun.contractVersion` | the consumer's `package.json` | Version of this integration contract: `1` |
 | `envelopeVersion` | `HookInvocation` at run time | Version of the invocation's shape: `1` |

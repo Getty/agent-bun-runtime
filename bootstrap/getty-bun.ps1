@@ -8,10 +8,10 @@
 #     ensure                        install the pinned Bun if missing
 #     status                        one JSON object on stdout
 #
-# Contract: bootstrap/README.md and docs/plan.md in getty-bun; behavior and exit codes are
-# those of getty-bun.sh. stdout belongs to the entry; every starter failure is one
-# "getty-bun: " line on stderr and exit 1. Keep this file pure ASCII with LF line endings:
-# Windows PowerShell 5.1 reads a file without BOM in the ANSI code page.
+# Contract: bootstrap/README.md and docs/plan.md in Getty/agent-bun-runtime; behavior and
+# exit codes are those of getty-bun.sh. stdout belongs to the entry; every starter failure
+# is one "getty-bun: " line on stderr and exit 1. Keep this file pure ASCII with LF line
+# endings: Windows PowerShell 5.1 reads a file without BOM in the ANSI code page.
 #
 # >>> getty-bun pin: generated, do not edit >>>
 # version 1.4.5

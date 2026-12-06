@@ -223,6 +223,57 @@ jobs:
         shell: bash
         run: bun test bootstrap/test
 
+  distro-unzip-probe:
+    # The dnf path of the distribution-unzip fallback (ADR 0016) with the real dnf, rpmkeys
+    # and Fedora mirrors (re-review of starter-distro-unzip, M3): the suite has fakes for apt
+    # only. bootstrap/test/distro-unzip-probe.sh runs the starter in a fedora:latest
+    # container without any extractor on PATH, Bun from .dev/fixtures, and exits 0 only when
+    # nothing outside GETTY_HOME changed; each step also checks the starter's exit and line.
+    # About 1 to 2 minutes per step (dnf fetches about 90 MB of metadata into staging).
+    name: distro unzip probe (fedora:latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.HARNESS_BUN_VERSION }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .dev/fixtures
+          key: fixtures-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bootstrap/versions.json') }}
+      - name: Fetch fixtures
+        shell: bash
+        run: bun bootstrap/test/fetch-fixtures.ts
+      - name: Pull fedora:latest
+        shell: bash
+        run: |
+          docker pull -q fedora:latest
+          docker image inspect -f '{{.Id}} {{.Created}}' fedora:latest
+      - name: uid 1000 installs through dnf download
+        shell: bash
+        run: |
+          set -o pipefail
+          sh bootstrap/test/distro-unzip-probe.sh fedora:latest user ok | tee "$RUNNER_TEMP/user-ok.log"
+          grep -q '^ensure: exit 0 ' "$RUNNER_TEMP/user-ok.log"
+          grep -q '^status: .*"state": *"ready"' "$RUNNER_TEMP/user-ok.log"
+      - name: uid 1000, a package without its signature fails at rpmkeys
+        shell: bash
+        run: |
+          set -o pipefail
+          sh bootstrap/test/distro-unzip-probe.sh fedora:latest user unsigned | tee "$RUNNER_TEMP/user-unsigned.log"
+          grep -q '^ensure: exit 1 ' "$RUNNER_TEMP/user-unsigned.log"
+          grep -q '^  getty-bun: .*SIGNATURES NOT OK' "$RUNNER_TEMP/user-unsigned.log"
+      - name: root gets no dnf fallback, only the line with the command
+        shell: bash
+        run: |
+          set -o pipefail
+          sh bootstrap/test/distro-unzip-probe.sh fedora:latest root ok | tee "$RUNNER_TEMP/root.log"
+          grep -q '^ensure: exit 1 ' "$RUNNER_TEMP/root.log"
+          grep -q '^  getty-bun: .*; install with: dnf install -y unzip$' "$RUNNER_TEMP/root.log"
+
   hook-cost:
     name: per-hook cost (${{ matrix.name }})
     runs-on: ${{ matrix.os }}

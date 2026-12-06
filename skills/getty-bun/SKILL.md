@@ -59,7 +59,7 @@ one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 `getty-bun-stub` with no tools, whose `initialize` `instructions` carry the reason, until
 the host ends the session. It never exits before `initialize`, because Claude Code blocks
 a server that does for about 15 minutes. On Windows `getty-bun.ps1 run-mcp` fails with
-one line, exit 1 (not supported in 0.3.0).
+one line, exit 1 (not supported in 0.3.1).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
 "<plugin>\bootstrap\getty-bun.ps1" status` (same commands, same output, same exit codes;
@@ -128,9 +128,18 @@ Reproduce first: run the starter's `status`, then the hook's own command line by
 the same `GETTY_HOME`, and read the `getty-bun: ` line.
 
 - **`timed out after N s waiting for the install lock …`**: another process installs the
-  same slot (the message names its `.installing` record). Usually a slow download: wait
-  and retry. Never delete `.install.lock`; a dead holder's lock is released by the OS.
-  A large `N` needs the host's hook `timeout` above `N` plus one download.
+  same slot (the message names its `.installing` record). Usually a slow download, or on
+  AlmaLinux and RHEL 8 without an extractor a slow `dnf download` in front of it: wait
+  and retry; the next session usually finds the slot ready. Never delete
+  `.install.lock`; a dead holder's lock is released by the OS. A large `N` needs the
+  host's hook `timeout` above `N` plus 300 s.
+- **`download of … not started: only N s left of the install's time limit (lock wait + 270 s)`**
+  or **`download of … stopped after N s at the install's time limit …`**: from 0.3.1, on Linux
+  and macOS every install, a hook's or a manual `ensure` or `run` alike, ends by its start
+  plus `GETTY_BUN_LOCK_WAIT` plus 270 s (570 s with the default wait), so it ends with
+  this line before the host's hook timeout of 600 s kills it. The partial archive stays;
+  run `ensure` again, as often as needed on a slow line: each start resumes the download
+  where the last one stopped.
 - **`download of … failed`** (offline, proxy, blocked GitHub): connect, or set
   `GETTY_BUN_MIRROR` to a mirror serving the same archives. The partial archive stays in
   `<GETTY_HOME>/runtimes/bun/.downloads/` and the next install resumes it; a checksum
@@ -141,9 +150,25 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   never the pin.
 - **`slot … does not match the pin …`**: `status` shows `mismatch`. Remove that slot
   directory and run `ensure`.
-- **`no Info-ZIP unzip, bsdtar or python3 found on PATH (BusyBox unzip is not used); one is needed to install Bun into …`**:
-  install one of them (`apt-get install unzip` or `python3`); BusyBox's `unzip` and a
-  `python3` that cannot import `zipfile` (Debian's `python3-minimal`) do not count.
+- **`no Info-ZIP unzip, bsdtar or python3 found on PATH (BusyBox unzip is not used)…; one is needed to install Bun into …; install with: …`**:
+  run the command at the end of the line (it fits the distribution, `sudo` first unless
+  root), or install `bsdtar` or `python3`; BusyBox's `unzip` and a `python3` that cannot
+  import `zipfile` (Debian's `python3-minimal`) do not count. From 0.3.1, on Debian and Ubuntu,
+  and for a user other than root on Fedora and the RHEL family (`dnf download` needs
+  `dnf-plugins-core` there), the starter first tries Info-ZIP `unzip` from the
+  distribution's package, without root and only for the install (on apt without package
+  lists after an `apt-get update` into private lists in staging); the line then says why
+  that did not work: `the distribution's unzip package did not work (<step> failed: …)`,
+  for example `apt-get update into private package lists failed: W: Failed to fetch …` (no
+  network to the mirror), `… timed out after 120 s`, `dnf download unzip failed: timed
+  out after 240 s` (a slow mirror; each next start tries again from the beginning, so
+  install the package with the command instead) or `rpmkeys --checksig failed: …` (the
+  package has no valid signature). `the distribution's unzip package was not fetched:
+  only N s left of the install's time limit` means the lock wait used up too much of the
+  install's time for dnf: run `ensure` again, or the command.
+- **`neither curl nor wget found on PATH (BusyBox wget is not used)…; install with: …`**:
+  run the command at the end of the line; it also installs `unzip` when no extractor is
+  there either. BusyBox's `wget` (Alpine's) has no `--no-config` and does not count.
 - **`… not found on PATH`**: the POSIX starter needs `sh`, `curl` or `wget`, the
   extractor above, `sha256sum` or `shasum`, and on Linux `flock` (util-linux), on macOS
   the system `perl`, to install; not to run a ready slot.

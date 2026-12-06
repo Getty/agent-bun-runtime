@@ -2,6 +2,33 @@ Revision history for agent-bun-runtime
 
 {{$NEXT}}
 
+0.3.1     2026-12-06 15:41:55Z
+  - Release 0.3.1, npm tag latest. Only the POSIX starter getty-bun.sh
+    changes; the SDK is that of 0.3.0. Consumers re-render their starters from
+    v0.3.1; vars and hook lines stay as they are.
+  - getty-bun.sh without Info-ZIP unzip, bsdtar or python3 (ADR 0016): on
+    Debian and Ubuntu, and not as root on Fedora and the RHEL family, it
+    fetches Info-ZIP unzip from the distribution's own package into the
+    install's staging directory and runs it from there (apt-get download and
+    dpkg-deb, with private package lists in staging when the system has none
+    or stale ones; dnf download, rpmkeys --checksig and rpm2archive),
+    signature-checked, needing no root, removed with the staging. Where that
+    is not possible, the one failure line ends with the distribution's package
+    command (sudo first unless root), also when neither curl nor wget is
+    there.
+  - getty-bun.sh ends every install by its start plus GETTY_BUN_LOCK_WAIT plus
+    270 s (570 s with the default wait, inside a hook timeout of 600): apt
+    gets at most 180 s, dnf at most 240 s, Bun's download the rest, and a
+    download stopped at the limit resumes at the next start. A killed install
+    leaves no staging behind.
+  - getty-bun.sh recognizes Info-ZIP unzip by its unzip -v banner, so RHEL 8's
+    unzip 6.0-48 counts. A wget counts only when it takes --no-config:
+    BusyBox's wget gets the line with the package command before any download.
+  - The starter headers name the repository Getty/agent-bun-runtime. The
+    shipped docs and skills describe 0.3.1: skilletor "ref" v0.3.1, the SDK
+    pin 0.3.1, the new starter behavior marked "from 0.3.1", and "into":
+    "plugin" as released in skilletor 0.11.0.
+
 0.3.0     2026-12-06 06:24:40Z
   - Release 0.3.0, npm tag latest: the code of 0.3.0-rc.2 unchanged. Over
     0.2.2 it brings the exports @getty/agent-bun-runtime/config (ADR 0015)

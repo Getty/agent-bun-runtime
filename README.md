@@ -7,7 +7,9 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
   and macOS) and `getty-bun.ps1` (Windows PowerShell 5.1 and PowerShell 7), that put one
   exact, checksum-verified Bun into `~/.getty/runtimes/bun/<version>/<target>/` and run a
   plugin's TypeScript with it. No Bun or Node needed beforehand; to unpack Bun,
-  `getty-bun.sh` takes the first of Info-ZIP `unzip`, `bsdtar` and `python3` it finds.
+  `getty-bun.sh` takes the first of Info-ZIP `unzip`, `bsdtar` and `python3` it finds,
+  and from 0.3.1, with none of them, Info-ZIP `unzip` from the distribution's own package,
+  fetched for the install only (Debian and Ubuntu; Fedora and the RHEL family not as root).
   Delivered to plugins as the skilletor template `getty-bun-install` (`skills/`, below).
 - **`@getty/agent-bun-runtime`**: the SDK Getty plugins run on under that Bun: a hook
   `main()` with context, typed errors and effects, and the codecs for Codex and Claude
@@ -22,7 +24,7 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
     "sources": {
       "agent-bun-runtime": {
         "git": "https://github.com/Getty/agent-bun-runtime",
-        "ref": "v0.3.0",
+        "ref": "v0.3.1",
         "path": "skills"
       }
     },
@@ -62,7 +64,13 @@ user's environment for `restoreUserEnv()`,
 [ADR 0014](docs/adr/0014-starter-keeps-the-user-environment.md); `getty-bun.sh` no longer
 needs Info-ZIP `unzip`), tag `v0.3.0`, on npm under `latest`, after the release
 candidates 0.3.0-rc.1 and 0.3.0-rc.2 under `next`
-([docs/release-0.3.0-rc.1.md](docs/release-0.3.0-rc.1.md)). Plan and phases:
+([docs/release-0.3.0-rc.1.md](docs/release-0.3.0-rc.1.md)). Released: 0.3.1 (only
+`getty-bun.sh` changes: with no extractor on `PATH` it fetches Info-ZIP `unzip` from the
+distribution's own package into the install's staging directory, signature-checked and
+needing no root; else its one failure line ends with the package command;
+every install ends by its start plus the lock wait plus 270 s,
+[ADR 0016](docs/adr/0016-distribution-unzip-fallback.md)), tag `v0.3.1`, on npm under
+`latest`. Plan and phases:
 [docs/plan.md](docs/plan.md).
 
 ## The SDK: `@getty/agent-bun-runtime`

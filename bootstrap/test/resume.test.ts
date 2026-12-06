@@ -7,7 +7,8 @@
 //     install asks for the rest (HTTP Range) and publishes;
 //   - a server that answers without a range starts the file over;
 //   - a checksum mismatch after the download deletes the .part before the failure;
-//   - POSIX: after SIGKILL of the starter, no curl/wget it started is alive about 2 s later.
+//   - POSIX: after SIGKILL of the starter, no curl/wget it started is alive about 2 s later,
+//     and its watchdog has removed the staging directory (the .part stays).
 //
 // The server is a fixture (lib/harness.ts startServer): it cuts the first archive response after
 // a fixed number of bytes, either by stalling (the connection stays open and silent) or by
@@ -121,8 +122,9 @@ async function expectResumes(sb: Sandbox, f: Awaited<ReturnType<typeof facts>>, 
   expect(archiveRequests[0]!.range, "the install did not ask for the rest of the archive").toBe(`bytes=${partSize}-`);
   expect(next.bytesServed(), "the install downloaded more than the rest").toBe(f.total - partSize);
   expect((await status(sb)).state).toBe("ready");
-  // a SIGKILLed starter cannot clean its own staging directory, and the next install does not
-  // sweep it (staging is unchanged by item 3): only a starter that ended on its own leaves none
+  // a starter killed with its whole tree (Windows: taskkill /T /F) cannot clean its staging
+  // directory, and the next install does not sweep it; on POSIX the watchdog of a SIGKILLed
+  // starter removes it
   if (!o.killed) expect(await stagingLeft(sb)).toEqual([]);
   const ran = await starter(sb, ["run", "entries/info.ts"]);
   expectExit(ran, 0);
@@ -181,9 +183,12 @@ describe(`item 3: a download that is interrupted is resumed [${STARTER}]`, () =>
     live.kill("SIGKILL");
     await live.exit(30_000);
     await Bun.sleep(3000);
+    // the watchdog stopped the download and removed the killed starter's staging directory
+    // (re-review of starter-distro-unzip, section 4 item 7); the .part is not in it
+    expect(await stagingLeft(sb)).toEqual([]);
     killRecorded(kids); // the orphan check is the next test; here the size must be stable
     await expectPartKept(sb, f);
-    await expectResumes(sb, f, (await fileSize(f.part))!, { killed: true });
+    await expectResumes(sb, f, (await fileSize(f.part))!);
   });
 
   testWhen(IS_WIN, "POSIX has the SIGTERM and SIGKILL tests; this is the Windows one", "the starter is ended during the download (taskkill /T /F): the .part stays, the next install resumes it", async () => {

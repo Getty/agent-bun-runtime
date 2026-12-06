@@ -2,7 +2,8 @@
 // zip with the first usable of Info-ZIP `unzip`, `bsdtar` and `python3` (its zipfile
 // module). Each test runs the starter with a PATH that offers exactly one of them (or none):
 // a directory of links to every command on the sandbox PATH except the candidates
-// (`unzip`, `bsdtar`, `python3`, `busybox`), plus the one under test. A candidate this
+// (`unzip`, `bsdtar`, `python3`, `busybox`) and the distribution's package tools
+// (lib/tools.ts), plus the one under test. A candidate this
 // machine lacks skips its tests with the reason in the test name.
 //
 // Every extractor gets the same member check: the real archive installs, and an archive
@@ -12,10 +13,11 @@
 // sh only: getty-bun.ps1 extracts with .NET's ZipFile and is not touched by this.
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdir, readdir, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { archiveInfo, loadRealTable } from "./lib/table";
+import { CANDIDATES, onPath, onlyTools } from "./lib/tools";
 import { fileEntry, readZip, writeZip, type ZipEntry } from "./lib/zip";
 import {
   REAL_VERSION,
@@ -27,7 +29,6 @@ import {
   failureLine,
   fixtureArchive,
   hostTargets,
-  pathWithoutBun,
   publishedTargets,
   realRoutes,
   sandbox,
@@ -45,59 +46,12 @@ import {
 setDefaultTimeout(300_000);
 afterEach(cleanupAll); // this file removes its own sandboxes and servers
 
-const CANDIDATES = ["unzip", "bsdtar", "python3", "busybox"];
 const realTable = loadRealTable();
 
 function serve(routes: Record<string, Uint8Array>) {
   const s = startServer(routes);
   track(() => s.stop());
   return s;
-}
-
-/** The first executable file named `name` on the sandbox PATH (the harness PATH without Bun). */
-async function onPath(name: string): Promise<string | null> {
-  for (const d of pathWithoutBun().split(":")) {
-    if (d === "") continue;
-    const p = join(d, name);
-    try {
-      const s = await stat(p);
-      if (s.isFile() && (s.mode & 0o111) !== 0) return p;
-    } catch {}
-  }
-  return null;
-}
-
-/**
- * A PATH of one directory: links to every command of the sandbox PATH (first one wins)
- * except the candidates, plus `extra` (link name -> target). Returned as the env override.
- */
-async function onlyTools(sb: Sandbox, extra: Record<string, string>): Promise<Record<string, string>> {
-  const dir = join(sb.tmp, "tools");
-  await mkdir(dir, { recursive: true });
-  const seen = new Set<string>(CANDIDATES);
-  for (const d of sb.env.PATH!.split(":")) {
-    if (d === "") continue;
-    let names: string[];
-    try {
-      names = await readdir(d);
-    } catch {
-      continue;
-    }
-    for (const n of names) {
-      if (seen.has(n)) continue;
-      const p = join(d, n);
-      try {
-        const s = await stat(p);
-        if (!s.isFile() || (s.mode & 0o111) === 0) continue;
-      } catch {
-        continue;
-      }
-      seen.add(n);
-      await symlink(p, join(dir, n));
-    }
-  }
-  for (const [name, target] of Object.entries(extra)) await symlink(target, join(dir, name));
-  return { PATH: dir };
 }
 
 /** Where each candidate lives on this machine (null: absent), resolved once per test file. */
@@ -368,7 +322,25 @@ describe.skipIf(STARTER !== "sh")(`no extractor on PATH [${STARTER}]`, () => {
     expect(await snapshot(sb.home)).toEqual([]);
   });
 
-  test.skipIf(!found.busybox || !found.python3)(`an unzip without -Z1 (BusyBox's) is passed over for python3${found.busybox && found.python3 ? "" : " (skipped: needs busybox and python3)"}`, async () => {
+  test.skipIf(!found.unzip)(`an Info-ZIP unzip whose -Z1 without an archive crashes (RHEL 8) is used${found.unzip ? "" : " (skipped: no unzip here)"}`, async () => {
+    // unzip 6.0-48.el8 ends "unzip -Z1 </dev/null" with "zipfile probably corrupt
+    // (segmentation violation)", exit 3, yet lists and extracts archives (executed,
+    // almalinux:8); this wrapper does the same around this machine's unzip
+    const server = serve(await realRoutes());
+    const sb = await sandbox({ mirror: server.url });
+    const wrap = join(sb.tmp, "el8-unzip");
+    await writeFile(
+      wrap,
+      `#!/bin/sh\nif [ "$#" -eq 1 ] && [ "$1" = -Z1 ]; then echo "error:  zipfile probably corrupt (segmentation violation)" >&2; exit 3; fi\nexec '${found.unzip}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    const env = await onlyTools(sb, { unzip: wrap });
+    const r = await starter(sb, ["ensure"], { env });
+    expectExit(r, 0);
+    expect((await status(sb, { env })).state).toBe("ready");
+  });
+
+  test.skipIf(!found.busybox || !found.python3)(`an unzip that is not Info-ZIP (BusyBox's: no -v) is passed over for python3${found.busybox && found.python3 ? "" : " (skipped: needs busybox and python3)"}`, async () => {
     const server = serve(await realRoutes());
     const sb = await sandbox({ mirror: server.url });
     const env = await onlyTools(sb, { unzip: found.busybox!, python3: found.python3! });

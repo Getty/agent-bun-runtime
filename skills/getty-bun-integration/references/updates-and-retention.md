@@ -1,6 +1,6 @@
 # Updates and retention
 
-These lifecycle rules are Getty's policy, as implemented by agent-bun-runtime 0.1.0 to 0.3.0. The starter interface is `run`, `ensure`, `status` and, from 0.2.0, `run-ready` and `run-mcp`; there is no updater, `gc`, upgrade or rollback command, and none may be invented. Read [contract.md](contract.md) first.
+These lifecycle rules are Getty's policy, as implemented by agent-bun-runtime 0.1.0 to 0.3.1. The starter interface is `run`, `ensure`, `status` and, from 0.2.0, `run-ready` and `run-mcp`; there is no updater, `gc`, upgrade or rollback command, and none may be invented. Read [contract.md](contract.md) first.
 
 ## Update by adding a runtime key
 
