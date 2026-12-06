@@ -8,10 +8,10 @@
 #     ensure                        install the pinned Bun if missing
 #     status                        one JSON object on stdout
 #
-# Contract: bootstrap/README.md and docs/plan.md in getty-bun; behavior and exit codes are
-# those of getty-bun.sh. stdout belongs to the entry; every starter failure is one
-# "getty-bun: " line on stderr and exit 1. Keep this file pure ASCII with LF line endings:
-# Windows PowerShell 5.1 reads a file without BOM in the ANSI code page.
+# Contract: bootstrap/README.md and docs/plan.md in Getty/agent-bun-runtime; behavior and
+# exit codes are those of getty-bun.sh. stdout belongs to the entry; every starter failure
+# is one "getty-bun: " line on stderr and exit 1. Keep this file pure ASCII with LF line
+# endings: Windows PowerShell 5.1 reads a file without BOM in the ANSI code page.
 #
 {% endraw %}{% set pins = { "pin 1.4.5": ["# >>> getty-bun pin: generated, do not edit >>>\n# version 1.4.5\n","# target linux-x64 bun-linux-x64.zip 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb bun-linux-x64/bun\n# target linux-x64-baseline bun-linux-x64-baseline.zip dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463 bun-linux-x64-baseline/bun\n# target linux-aarch64 bun-linux-aarch64.zip 18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84 bun-linux-aarch64/bun\n# target darwin-x64 bun-darwin-x64.zip a4972e778cce4b6a194d7d289f326aa61576d71d80b7a53e9da2f3739566e5fd bun-darwin-x64/bun\n# target darwin-aarch64 bun-darwin-aarch64.zip b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10 bun-darwin-aarch64/bun\n# target windows-x64 bun-windows-x64.zip 815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30 bun-windows-x64/bun.exe\n# target windows-x64-baseline bun-windows-x64-baseline.zip 3c081c73865e7a3453a9d514cc2ba3d699880621bcf67bb17241ff5194cb1d4b bun-windows-x64-baseline/bun.exe\n# <<< getty-bun pin <<<"] } %}{% set key = "pin " + vars.bun_version %}{% if key in pins %}{{ pins[key][0] }}{% if vars.bun_platforms is defined %}{% set ps = vars.bun_platforms %}{% if not ps or ps is string or ps.length is not defined or ps.length == 0 %}{{ vars_bun_platforms_must_be_a_list_of_unique_linux_darwin_windows() }}{% endif %}{% for p in ps %}{% if not (p in ["linux","darwin","windows"]) or ps.indexOf(p) != loop.index0 %}{{ vars_bun_platforms_must_be_a_list_of_unique_linux_darwin_windows() }}{% endif %}{% endfor %}# platforms {{ ps | join(" ") }}
 {% endif %}{{ pins[key][1] }}{% else %}{{ vars_bun_version_is_missing_or_not_in_the_getty_bun_install_version_table() }}{% endif %}{% raw %}

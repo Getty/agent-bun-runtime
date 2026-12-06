@@ -8,9 +8,9 @@
 #   sh <root>/bootstrap/getty-bun.sh ensure                        install the pinned Bun if missing
 #   sh <root>/bootstrap/getty-bun.sh status                        one JSON object on stdout
 #
-# Contract: bootstrap/README.md and docs/plan.md in getty-bun. stdout belongs to the
-# entry; every starter failure is one "getty-bun: " line on stderr and exit 1 (run-mcp:
-# the line, then the stub server).
+# Contract: bootstrap/README.md and docs/plan.md in Getty/agent-bun-runtime. stdout
+# belongs to the entry; every starter failure is one "getty-bun: " line on stderr and
+# exit 1 (run-mcp: the line, then the stub server).
 #
 # >>> getty-bun pin: generated, do not edit >>>
 # version 1.4.5
@@ -473,7 +473,7 @@ no_extractor='Info-ZIP unzip, bsdtar or python3'
 
 # $1 is Info-ZIP's unzip: -v without an archive prints its version banner, which names
 # Info-ZIP, and exits 0; BusyBox's unzip has no -v and exits 1. (-Z1 without an archive,
-# the probe up to 0.3.0-rc.2, ends in a segmentation fault with RHEL 8's unzip 6.0-48.)
+# the probe up to 0.3.0, ends in a segmentation fault with RHEL 8's unzip 6.0-48.)
 info_zip() (
   no_unzip_options
   _o=$("$1" -v </dev/null 2>/dev/null 9>&-) || exit 1

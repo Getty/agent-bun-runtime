@@ -4,7 +4,7 @@ Status: accepted, 2026-12-06 (owner decision after the beta report of 2026-12-06
 package command, and without root fetch the extractor from the distribution's own package;
 hub decisions after the review of the same day for the signature check, the limits and
 root; owner decision after the re-review of the same day: dnf 240 s within a time limit per
-install). Extends [0002](0002-install-on-demand.md) and [0007](0007-starter-rules-after-phase-1.md);
+install); implemented in 0.3.1. Extends [0002](0002-install-on-demand.md) and [0007](0007-starter-rules-after-phase-1.md);
 amends nothing in them.
 
 ## Context
@@ -13,7 +13,7 @@ amends nothing in them.
 A fresh `debian:trixie-slim` has none of them, nor `curl`; a beta tester's container
 lacked `unzip`, and the install failed with a line that named the candidates but no way
 to get one. The user often cannot or will not become root in such a place, and a hook
-cannot ask. Until 0.3.0-rc.2 the starter talked to one network source only, Bun's release
+cannot ask. Up to 0.3.0 the starter talked to one network source only, Bun's release
 on GitHub, checked against the pinned SHA256.
 
 ## Decision

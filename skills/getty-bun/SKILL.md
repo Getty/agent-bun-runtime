@@ -59,7 +59,7 @@ one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 `getty-bun-stub` with no tools, whose `initialize` `instructions` carry the reason, until
 the host ends the session. It never exits before `initialize`, because Claude Code blocks
 a server that does for about 15 minutes. On Windows `getty-bun.ps1 run-mcp` fails with
-one line, exit 1 (not supported in 0.3.0).
+one line, exit 1 (not supported in 0.3.1).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
 "<plugin>\bootstrap\getty-bun.ps1" status` (same commands, same output, same exit codes;
@@ -134,8 +134,8 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   `.install.lock`; a dead holder's lock is released by the OS. A large `N` needs the
   host's hook `timeout` above `N` plus 300 s.
 - **`download of … not started: only N s left of the install's time limit (lock wait + 270 s)`**
-  or **`download of … stopped after N s at the install's time limit …`**: on Linux and
-  macOS every install, a hook's or a manual `ensure` or `run` alike, ends by its start
+  or **`download of … stopped after N s at the install's time limit …`**: from 0.3.1, on Linux
+  and macOS every install, a hook's or a manual `ensure` or `run` alike, ends by its start
   plus `GETTY_BUN_LOCK_WAIT` plus 270 s (570 s with the default wait), so it ends with
   this line before the host's hook timeout of 600 s kills it. The partial archive stays;
   run `ensure` again, as often as needed on a slow line: each start resumes the download
@@ -153,8 +153,8 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
 - **`no Info-ZIP unzip, bsdtar or python3 found on PATH (BusyBox unzip is not used)…; one is needed to install Bun into …; install with: …`**:
   run the command at the end of the line (it fits the distribution, `sudo` first unless
   root), or install `bsdtar` or `python3`; BusyBox's `unzip` and a `python3` that cannot
-  import `zipfile` (Debian's `python3-minimal`) do not count. On Debian and Ubuntu, and
-  for a user other than root on Fedora and the RHEL family (`dnf download` needs
+  import `zipfile` (Debian's `python3-minimal`) do not count. From 0.3.1, on Debian and Ubuntu,
+  and for a user other than root on Fedora and the RHEL family (`dnf download` needs
   `dnf-plugins-core` there), the starter first tries Info-ZIP `unzip` from the
   distribution's package, without root and only for the install (on apt without package
   lists after an `apt-get update` into private lists in staging); the line then says why
