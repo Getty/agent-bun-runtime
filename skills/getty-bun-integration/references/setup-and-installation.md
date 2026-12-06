@@ -20,7 +20,7 @@ The starter runs before Bun, Node or Python exist. Prerequisites as built (agent
 
 | Starter | Needs |
 | --- | --- |
-| `getty-bun.sh` (Linux; macOS in phase 4) | Fast path: POSIX `sh` builtins and `uname`. Install also: util-linux `flock` (`-w`, `-E`), an extractor, the first usable of Info-ZIP `unzip` (`-Z1`), `bsdtar` and `python3` (one that imports `zipfile`, `zlib` and `shutil`; 3.4+, not checked; never BusyBox's `unzip`), `curl` or GNU Wget 1.16+ (not BusyBox's), `sha256sum` or `shasum -a 256`, `mktemp -d` and coreutils. Tested with `dash` and `busybox sh`. |
+| `getty-bun.sh` (Linux; macOS from 0.2.0) | Fast path: POSIX `sh` builtins and `uname`. Install also: util-linux `flock` (`-w`, `-E`) on Linux, the system `perl` on macOS, an extractor, the first usable of Info-ZIP `unzip` (`-Z1`), `bsdtar` and `python3` (one that imports `zipfile`, `zlib` and `shutil`; 3.4+, not checked; never BusyBox's `unzip`), `curl` or GNU Wget 1.16+ (not BusyBox's), `sha256sum` or `shasum -a 256`, `mktemp -d` and coreutils. Tested with `dash` and `busybox sh`. |
 | `getty-bun.ps1` (Windows) | Windows PowerShell 5.1 or PowerShell 7; .NET for download, hash, zip, lock; `Add-Type` for AVX2 detection when no x64 slot exists, at install and in `status` (without it: baseline) |
 | Git Bash, MSYS, Cygwin | `cygpath` and a Windows PowerShell; `getty-bun.sh` forwards to `getty-bun.ps1` and does nothing itself |
 

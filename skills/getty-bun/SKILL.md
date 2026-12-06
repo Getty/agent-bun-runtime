@@ -59,7 +59,7 @@ one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 `getty-bun-stub` with no tools, whose `initialize` `instructions` carry the reason, until
 the host ends the session. It never exits before `initialize`, because Claude Code blocks
 a server that does for about 15 minutes. On Windows `getty-bun.ps1 run-mcp` fails with
-one line, exit 1 (not supported in 0.2.0).
+one line, exit 1 (not supported in 0.3.0).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
 "<plugin>\bootstrap\getty-bun.ps1" status` (same commands, same output, same exit codes;
@@ -103,7 +103,9 @@ Two sources of one-line stderr messages, never on stdout (stdout is the hook's J
   `onFailure: "closed"`, or exit 0 with nothing on stdout when it chose
   `onFailure: "silent"`: the SDK inside the entry (`HOOK_INPUT_INVALID`,
   `HOOK_EFFECT_INVALID`, `HOOK_EFFECT_UNSUPPORTED`, `HANDLER_FAILED`, `OUTPUT_FAILED`,
-  `INTERNAL_ERROR`). The starter passes the entry's exit code through unchanged.
+  `INTERNAL_ERROR`; from 0.3.0 also `CONFIG_INVALID` and `CONFIG_UNREADABLE`, a plugin
+  configuration the entry could not read). The starter passes the entry's exit code
+  through unchanged.
 
 How hosts show them:
 
@@ -154,6 +156,8 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   files and those variables never reach the entry. The same holds for every process the
   entry starts: a `node` or `npm` it runs has no `NODE_PATH` or `NODE_COMPILE_CACHE`, and
   `BUN_INSPECT` debugging does not work through the starter (run the slot's Bun by hand).
+  The starters keep the user's values as `GETTY_BUN_ORIG_<name>` (from 0.3.0); an entry
+  that starts a program needing them passes it the SDK's `restoreUserEnv(process.env)`.
   A Bun child process that the entry starts through `process.execPath` must pass the same
   flags and drop the same variables itself.
 - **The plugin's MCP server has no tools** (in session 1, after an install or a Bun bump):

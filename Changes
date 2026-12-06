@@ -2,6 +2,19 @@ Revision history for agent-bun-runtime
 
 {{$NEXT}}
 
+0.3.0     2026-12-06 06:24:40Z
+  - Release 0.3.0, npm tag latest: the code of 0.3.0-rc.2 unchanged. Over
+    0.2.2 it brings the exports @getty/agent-bun-runtime/config (ADR 0015)
+    and @getty/agent-bun-runtime/testing (ADR 0013), restoreUserEnv() and the
+    starters' GETTY_BUN_ORIG_<name> copies (ADR 0014), and a getty-bun.sh
+    that installs Bun with Info-ZIP unzip, bsdtar or python3 (details under
+    the two release candidates below). Consumers re-render their starters
+    from v0.3.0 and build against @getty/agent-bun-runtime 0.3.0.
+  - The shipped docs and skills describe 0.3.0: skilletor "ref" v0.3.0, the
+    SDK pin 0.3.0, restoreUserEnv() and the config codes in the SDK lists,
+    run-mcp in the starter interface, macOS in the POSIX starter's needs,
+    and the getty-bun.ps1 line references moved to their current lines.
+
 0.3.0-rc.2 2026-12-05 17:26:39Z
   - Release candidate 2 of 0.3.0, npm tag next (0.2.2 stays latest). Only the
     POSIX starter changes; the SDK is the same as in 0.3.0-rc.1.

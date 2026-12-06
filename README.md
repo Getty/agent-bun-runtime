@@ -3,11 +3,12 @@
 Getty's Bun runtime for agent plugins, `getty-bun` for short
 ([ADR 0008](docs/adr/0008-repository-and-package-name.md)).
 
-- **Bootstrap** (`bootstrap/`): two small starters, `getty-bun.sh` (POSIX `sh`, Linux)
-  and `getty-bun.ps1` (Windows PowerShell 5.1 and PowerShell 7), that put one exact,
-  checksum-verified Bun into `~/.getty/runtimes/bun/<version>/<target>/` and run a
-  plugin's TypeScript with it. No Bun, Node or Python needed beforehand. Delivered to
-  plugins as the skilletor template `getty-bun-install` (`skills/`, below).
+- **Bootstrap** (`bootstrap/`): two small starters, `getty-bun.sh` (POSIX `sh`, Linux
+  and macOS) and `getty-bun.ps1` (Windows PowerShell 5.1 and PowerShell 7), that put one
+  exact, checksum-verified Bun into `~/.getty/runtimes/bun/<version>/<target>/` and run a
+  plugin's TypeScript with it. No Bun or Node needed beforehand; to unpack Bun,
+  `getty-bun.sh` takes the first of Info-ZIP `unzip`, `bsdtar` and `python3` it finds.
+  Delivered to plugins as the skilletor template `getty-bun-install` (`skills/`, below).
 - **`@getty/agent-bun-runtime`**: the SDK Getty plugins run on under that Bun: a hook
   `main()` with context, typed errors and effects, and the codecs for Codex and Claude
   Code. A codec for Hermes is planned.
@@ -21,7 +22,7 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
     "sources": {
       "agent-bun-runtime": {
         "git": "https://github.com/Getty/agent-bun-runtime",
-        "ref": "v0.3.0-rc.2",
+        "ref": "v0.3.0",
         "path": "skills"
       }
     },
@@ -49,11 +50,19 @@ are in [docs/release-0.1.0.md](docs/release-0.1.0.md). 0.1.1 added the publish w
 Released: 0.2.0 (macOS, `run-ready`, `run-mcp`, the `.cmd` polyglot for Claude Code on
 Windows, [ADR 0010](docs/adr/0010-claude-code-on-windows-cmd-polyglot.md),
 [ADR 0011](docs/adr/0011-release-0.2.0-interface.md)), tag `v0.2.0`, on npm; the release
-steps are in [docs/release-0.2.0.md](docs/release-0.2.0.md). Release 0.2.1 (the Claude Code effects
-`compaction-instructions` and `tool-batch-result`,
-[ADR 0012](docs/adr/0012-release-0.2.1-compaction-and-tool-batch.md)) lands in `main`
-through a pull request from `next-0.2.1`; the release steps are in
-[docs/release-0.2.1.md](docs/release-0.2.1.md). Plan and phases:
+steps are in [docs/release-0.2.0.md](docs/release-0.2.0.md). Released: 0.2.1 (the Claude
+Code effects `compaction-instructions` and `tool-batch-result`,
+[ADR 0012](docs/adr/0012-release-0.2.1-compaction-and-tool-batch.md); release steps in
+[docs/release-0.2.1.md](docs/release-0.2.1.md)) and 0.2.2 (`maxInputBytes: Infinity`),
+tags `v0.2.1` and `v0.2.2`, on npm. Released: 0.3.0 (the exports
+`@getty/agent-bun-runtime/testing` and `@getty/agent-bun-runtime/config`,
+[ADR 0013](docs/adr/0013-test-kit-in-the-sdk.md) and
+[ADR 0015](docs/adr/0015-yaml-and-requirements-in-the-runtime.md); the starters keep the
+user's environment for `restoreUserEnv()`,
+[ADR 0014](docs/adr/0014-starter-keeps-the-user-environment.md); `getty-bun.sh` no longer
+needs Info-ZIP `unzip`), tag `v0.3.0`, on npm under `latest`, after the release
+candidates 0.3.0-rc.1 and 0.3.0-rc.2 under `next`
+([docs/release-0.3.0-rc.1.md](docs/release-0.3.0-rc.1.md)). Plan and phases:
 [docs/plan.md](docs/plan.md).
 
 ## The SDK: `@getty/agent-bun-runtime`
@@ -76,6 +85,7 @@ with the Claude Code codec `claudeCode: HookCodec` ([below](#the-claude-code-cod
 ```ts
 // values
 main(options: MainOptions): Promise<number>
+restoreUserEnv(env: Env): Record<string, string>   // from 0.3.0, below
 class AgentRuntimeError extends Error { readonly code: ErrorCode; readonly stage: ErrorStage }
 DEFAULT_MAX_INPUT_BYTES = 1048576
 
@@ -160,6 +170,14 @@ absent, never filled with a default; event-specific host fields stay in `native.
 
 `main()` reads stdin, decodes it with the codec, runs the handler, validates the effect
 or effects, encodes them as one output and writes stdout once. It never calls `process.exit`.
+
+`restoreUserEnv(env)` (from 0.3.0) returns the environment the user had before the starter
+cleaned it, for a program the entry starts that must not run on Bun's cleaned environment
+(a `claude` or `codex` it launches): the starters keep the user's values as
+`GETTY_BUN_ORIG_<name>` with the marker `GETTY_BUN_ENV_SAVED=1`
+([ADR 0014](docs/adr/0014-starter-keeps-the-user-environment.md); `bootstrap/README.md`,
+"Starting Bun: no project configuration"). Without the marker it returns a plain copy of
+`env`; it never changes `env`.
 
 ### Entry pattern
 
@@ -464,7 +482,7 @@ markdown `hooks.md`; not executed):
   error. RFC 8259 section 8.1 lets a parser ignore the mark, and Windows PowerShell 5.1
   can write one into a child's redirected stdin under code page 65001 (not checked). The
   Windows starter avoids it by resetting that encoding (source-checked, read but not run:
-  `bootstrap/getty-bun.ps1:639-644`).
+  `bootstrap/getty-bun.ps1:749-754`).
   A scan that tracks strings and escapes finds the end of the object; `JSON.parse` then
   validates it.
 - After the object it stops reading and cancels the stream: bytes that arrived in the

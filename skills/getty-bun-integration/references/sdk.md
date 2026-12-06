@@ -1,6 +1,7 @@
 # The SDK for plugin authors
 
-`@getty/agent-bun-runtime` 0.1.0: what a plugin's hook entry uses. The full API listing,
+`@getty/agent-bun-runtime` 0.3.0 ("from 0.2.x" or "from 0.3.0" marks what came after
+0.1.0): what a plugin's hook entry uses. The full API listing,
 the per-event codec tables and their source references are in the release's `README.md`,
 "The SDK"; the decisions in ADR 0009. This page is the author's path through them.
 
@@ -24,7 +25,7 @@ Five exports:
 
 | Import | What |
 |---|---|
-| `@getty/agent-bun-runtime` | `main`, `AgentRuntimeError`, `DEFAULT_MAX_INPUT_BYTES`, the types |
+| `@getty/agent-bun-runtime` | `main`, `AgentRuntimeError`, `DEFAULT_MAX_INPUT_BYTES`, `restoreUserEnv` (from 0.3.0, [below](#the-entry)), the types |
 | `@getty/agent-bun-runtime/codex` | `codex: HookCodec` |
 | `@getty/agent-bun-runtime/claude-code` | `claudeCode: HookCodec` |
 | `@getty/agent-bun-runtime/testing` | The test kit, for test files only ([Testing](#testing), from 0.3.0) |
@@ -64,6 +65,11 @@ process.exit(await main({ codec, handler }));
 
 Never pick the host from environment variables: Codex sets `CLAUDE_PLUGIN_ROOT` too. A
 handler that must answer differently per host reads `invocation.host.kind`.
+
+An entry that starts a program which must see the user's own environment (a `claude` or
+`codex` it launches) passes it `restoreUserEnv(process.env)` (from 0.3.0): the starters
+keep the values they remove from Bun's environment as `GETTY_BUN_ORIG_<name>`, and this
+puts them back ([contract.md](contract.md), "The user's environment, kept").
 
 `process.exit(await main(...))` ends the hook as soon as `main()` returns, after it wrote
 everything, also when the host keeps stdin open or the handler left a timer or socket
@@ -183,7 +189,7 @@ the host can read a truncated object or text after a successful exit (source-che
 
 | Name | Where | Means |
 |---|---|---|
-| `@getty/agent-bun-runtime` version | the consumer's dependencies | The SDK; matches the `ref` of the skill source (`0.1.0` and `v0.1.0`) |
+| `@getty/agent-bun-runtime` version | the consumer's dependencies | The SDK; matches the `ref` of the skill source (`0.3.0` and `v0.3.0`) |
 | `gettyBun.bunVersion` | the consumer's `package.json` | The exact Bun; equals the starters' pin block and `vars.bun_version` |
 | `gettyBun.contractVersion` | the consumer's `package.json` | Version of this integration contract: `1` |
 | `envelopeVersion` | `HookInvocation` at run time | Version of the invocation's shape: `1` |

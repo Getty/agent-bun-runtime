@@ -6,7 +6,8 @@ description: Use when an agent plugin or tool must run TypeScript on Getty's sha
 # Getty Bun Integration
 
 The Getty integration contract (`gettyBun.contractVersion: 1`) as implemented by
-agent-bun-runtime 0.1.0 (`Getty/agent-bun-runtime`). This skill comes from the same
+agent-bun-runtime 0.3.0 (`Getty/agent-bun-runtime`); "from 0.2.0" or "from 0.3.0" marks
+what came after 0.1.0. This skill comes from the same
 release tag as the SDK you build against; at that tag, the repository's `docs/plan.md`,
 `docs/adr/`, `README.md` ("The SDK") and `bootstrap/README.md` are the authority and win
 where this skill disagrees. Built and released together:
@@ -14,7 +15,9 @@ where this skill disagrees. Built and released together:
 - the starters `getty-bun.sh` and `getty-bun.ps1` (`bootstrap/`), delivered to plugins
   by the sibling skill `getty-bun-install` (a skilletor template);
 - the SDK `@getty/agent-bun-runtime` on npm: `main()`, effects, and the codecs
-  `@getty/agent-bun-runtime/codex` and `@getty/agent-bun-runtime/claude-code`.
+  `@getty/agent-bun-runtime/codex` and `@getty/agent-bun-runtime/claude-code`; from 0.3.0
+  also `@getty/agent-bun-runtime/config` (YAML and the `requires:` block) and
+  `@getty/agent-bun-runtime/testing` (the test kit).
 
 Running and diagnosing an installed runtime: sibling skill `getty-bun`. No real Codex or
 Claude Code has run the codecs from agent-bun-runtime yet (Codex: phase 3a; Claude Code:
@@ -31,7 +34,8 @@ you observed it.
    starter feature, an event or effect the SDK lacks) is built in agent-bun-runtime
    first, not worked around in the consumer. The starter interface is `run`, `ensure`,
    `status` and, from 0.2.0, `run-ready` (`run` that skips instead of installing, for a
-   hook that must never install); invent no other commands.
+   hook that must never install) and `run-mcp` (for a stdio server, step 3); invent no
+   other commands.
 4. Establish authorization from the session. Prepare concrete changes before required
    host trust/review; do not bypass it.
 
@@ -88,12 +92,12 @@ you observed it.
 ### 1. Declare the pin and the SDK
 
 Merge [package.fragment.json](assets/package.fragment.json); take the version from the
-release's `bootstrap/versions.json` (the fragment shows 1.4.5, the pin of 0.1.0).
-Validate with [requirement.schema.json](assets/requirement.schema.json). A consumer that
+release's `bootstrap/versions.json` (the fragment shows 1.4.5, the pin from 0.1.0 to
+0.3.0). Validate with [requirement.schema.json](assets/requirement.schema.json). A consumer that
 runs only on some OSes declares `gettyBun.platforms` (from 0.2.0;
 [contract.md](references/contract.md), "Canonical consumer requirement"). Add
-`@getty/agent-bun-runtime` at the exact version of the skill source's `ref` (`0.1.0` for
-`v0.1.0`) as a build-time dependency, from npm; a git-commit pin carries no `dist/`.
+`@getty/agent-bun-runtime` at the exact version of the skill source's `ref` (`0.3.0` for
+`v0.3.0`) as a build-time dependency, from npm; a git-commit pin carries no `dist/`.
 
 ### 2. Commit the rendered starters
 
@@ -116,7 +120,7 @@ process.exit(await main({ codec: claudeCode, handler }));
 ```
 
 A long-lived stdio server (an MCP server) is a second entry kind, started through
-`getty-bun.sh run-mcp <entry>`, never `run` (POSIX only in 0.2.0): [contract.md](references/contract.md),
+`getty-bun.sh run-mcp <entry>`, never `run` (POSIX only in 0.3.0): [contract.md](references/contract.md),
 "Long-lived stdio server". An entry that starts a
 watcher or background job: [dependencies-and-execution.md](references/dependencies-and-execution.md),
 "Detached long-lived child processes".
