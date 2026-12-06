@@ -139,9 +139,21 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   never the pin.
 - **`slot … does not match the pin …`**: `status` shows `mismatch`. Remove that slot
   directory and run `ensure`.
-- **`no Info-ZIP unzip, bsdtar or python3 found on PATH (BusyBox unzip is not used); one is needed to install Bun into …`**:
-  install one of them (`apt-get install unzip` or `python3`); BusyBox's `unzip` and a
-  `python3` that cannot import `zipfile` (Debian's `python3-minimal`) do not count.
+- **`no Info-ZIP unzip, bsdtar or python3 found on PATH (BusyBox unzip is not used)…; one is needed to install Bun into …; install with: …`**:
+  run the command at the end of the line (it fits the distribution, `sudo` first unless
+  root), or install `bsdtar` or `python3`; BusyBox's `unzip` and a `python3` that cannot
+  import `zipfile` (Debian's `python3-minimal`) do not count. On Debian and Ubuntu, and
+  for a user other than root on Fedora and the RHEL family (`dnf download` needs
+  `dnf-plugins-core` there), the starter first tries Info-ZIP `unzip` from the
+  distribution's package, without root and only for the install (on apt without package
+  lists after an `apt-get update` into private lists in staging); the line then says why
+  that did not work: `the distribution's unzip package did not work (<step> failed: …)`,
+  for example `apt-get update into private package lists failed: W: Failed to fetch …` (no
+  network to the mirror), `… timed out after 120 s` or `rpmkeys --checksig failed: …`
+  (the package has no valid signature).
+- **`neither curl nor wget found on PATH (BusyBox wget is not used)…; install with: …`**:
+  run the command at the end of the line; it also installs `unzip` when no extractor is
+  there either. BusyBox's `wget` (Alpine's) has no `--no-config` and does not count.
 - **`… not found on PATH`**: the POSIX starter needs `sh`, `curl` or `wget`, the
   extractor above, `sha256sum` or `shasum`, and on Linux `flock` (util-linux), on macOS
   the system `perl`, to install; not to run a ready slot.

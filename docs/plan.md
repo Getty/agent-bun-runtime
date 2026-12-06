@@ -132,8 +132,12 @@ getty-bun.ps1 <same commands>         identical behavior and exit codes
 - `GETTY_BUN_MIRROR` overrides the download base URL. The pinned checksum still decides.
 - The lock wait is bounded (default 300 s, `GETTY_BUN_LOCK_WAIT`). It must stay below the
   host hook timeout (Codex and Claude Code document 600 s for most command hooks), and
-  consumers set the hook timeout above the lock wait plus one download: a waiter that gets
-  the lock after a crashed holder downloads itself.
+  consumers set the hook timeout above the lock wait plus one install: a waiter that gets
+  the lock after a crashed holder installs itself. One install is one download, and on a
+  Linux system without an extractor first the distribution's `unzip` package, bounded to
+  180 s (apt: 120 s update into private lists plus 60 s download; dnf: 180 s;
+  [ADR 0016](adr/0016-distribution-unzip-fallback.md)). With the defaults, 600 s minus
+  300 s minus 180 s leaves 120 s for Bun's download in the worst case.
 - Fast path: no network, no hashing, and Bun is not started; the slot's receipt must match
   the pin (version and target) and its executable must be a non-empty file. A slot that
   does not match fails closed with a message; it is never overwritten. `bun --version` is

@@ -453,8 +453,11 @@ is released before Bun starts, so an entry never inherits it.
 A holder stopped by a signal it can handle (HUP, INT, TERM) removes `.installing` and its
 staging directory. One killed outright (SIGKILL, power loss) leaves both behind: the next
 holder overwrites `.installing`, and nothing removes the stale
-`runtimes/bun/.staging/<id>/` in the MVP (no garbage collection). A staging directory is
-safe to delete while no install runs; a published slot never refers to it.
+`runtimes/bun/.staging/<id>/` in the MVP (no garbage collection), with the distribution
+fallback's package, lists or dnf metadata in it when one ran (`unzip/`: 23 MB 4 s into
+apt's private update, 125 MB 22 s into dnf on `almalinux:8`; below, "Without an extractor
+or fetcher"). A staging directory is safe to delete while no install runs; a
+published slot never refers to it.
 
 ## Starting Bun: no project configuration
 
@@ -566,8 +569,8 @@ starter: targets"); `run-mcp` adds `sleep` while it waits and `awk` for its stub
 |---|---|
 | `flock` (Linux) | util-linux `flock`: the starter uses `-w` (bounded wait) and `-E` (timeout exit code) |
 | `perl` (macOS) | The Perl macOS ships (`/usr/bin/perl`, which `/usr/bin/shasum` runs on too), with the core modules `Fcntl` and `Time::HiRes` |
-| `unzip`, or else `bsdtar`, or else `python3` | The extractor: the first usable of three (card `k77`). Info-ZIP `unzip` lists with `-Z1` and extracts with `-p`; it counts only when `unzip -Z1` without an archive exits 0, which BusyBox's `unzip` does not. Else `bsdtar` (libarchive) with `-tf` and `-xOf`. Else `python3` with its `zipfile` module, run as `python3 -I`; it counts only when `python3 -I -c 'import zipfile,zlib,shutil'` succeeds, which Debian's `python3-minimal` alone does not (no `shutil`), so such a `python3` gets the line naming the candidates before any download. It needs Python 3.4 or later (not checked: `-I` is new in 3.4 according to Python's documentation; executed only with 3.13), so neither a `zipfile.py` in the hook's working directory nor a `PYTHON*` variable reaches it. `unzip` and `bsdtar` run without the caller's `UNZIP`, `UNZIPOPT`, `ZIPINFO`, `ZIPINFOOPT`, `TAR_READER_OPTIONS` and `TAR_WRITER_OPTIONS` (unset in a subshell, so the entry still gets them): through them an option would reach the extractor, for example `ZIPINFO=-x …` or `UNZIP=-x <member>` (the install fails), `UNZIP=-aa` (the binary is converted as text and crashes) or `TAR_READER_OPTIONS=zip:hdrcharset=…` (names decoded otherwise) (executed 2026-12-05, `bootstrap/test/extractors.test.ts`; the list comes from Info-ZIP's usage and bsdtar 3.7.4's strings, `TAPE` does not matter with `-f`). Before any of them reads it, the archive must begin with the zip signature `PK\003\004` (checked with `od`), since `bsdtar` would also read tar, cpio and other formats. Each prints a control character in a name escaped (`^J`, `\n`), so a name never spans two lines and the archive check ("Archive contents", above) is the same for all three, with one difference left: in an archive marked as made on FAT, `bsdtar` reads a `\` in a name as `/`, where `unzip` and `python3` refuse the name (the review's probe; the pinned SHA256 is checked first, so a pinned Bun archive never gets there) (executed 2026-12-05, `bootstrap/test/extractors.test.ts`: `unzip` 6.00 and Python 3.13 on Debian 13, `bsdtar` 3.7.4 in `debian:trixie-slim`). BusyBox's `unzip` is never used: it has no `-Z1`, and its `-l` drops a leading `../` or `/` from a name and prints control characters as `?`, so the check could not see such a name (executed, BusyBox 1.37.0). With none of the three, an install fails with one `getty-bun: ` line naming them. A BusyBox built to prefer its applets (Debian's `busybox-static` 1.37.0) runs its own `unzip` before `PATH` when it is the `sh`: that applet fails the `-Z1` probe, so the starter goes on to `bsdtar` or `python3` and never reaches an Info-ZIP `unzip` on `PATH`; with neither, the install fails with that line although `unzip` is installed (executed 2026-12-05 in `debian:trixie-slim` with `busybox-static` 1.37.0 as `sh`: with `python3` the install succeeds, without it fails; card `k60`, where its `uname` applet likewise runs before the suite's fake `uname`). The fast path needs none of them |
-| `curl`, or else `wget` | `curl` with `-q` (no `~/.curlrc`); GNU Wget 1.16 or later with `--no-config` (no wgetrc); BusyBox `wget` has no `--no-config` |
+| `unzip`, or else `bsdtar`, or else `python3`, or else the distribution's `unzip` package | The extractor: the first usable of three on `PATH` (card `k77`), else Info-ZIP `unzip` from the distribution's own package (below, "Without an extractor or fetcher"). Info-ZIP `unzip` lists with `-Z1` and extracts with `-p`; it counts only when `unzip -v` without an archive exits 0 and prints a banner naming Info-ZIP, which BusyBox's `unzip` does not (it has no `-v`: usage, exit 1). Up to 0.3.0-rc.2 the probe was `unzip -Z1` without an archive, which RHEL 8's `unzip` 6.0-48.el8 ends with `zipfile probably corrupt (segmentation violation)`, exit 3, although it lists and extracts archives (executed 2026-12-06 in `almalinux:8`). Else `bsdtar` (libarchive) with `-tf` and `-xOf`. Else `python3` with its `zipfile` module, run as `python3 -I`; it counts only when `python3 -I -c 'import zipfile,zlib,shutil'` succeeds, which Debian's `python3-minimal` alone does not (no `shutil`), so such a `python3` gets the line naming the candidates before any download. It needs Python 3.4 or later (not checked: `-I` is new in 3.4 according to Python's documentation; executed only with 3.13), so neither a `zipfile.py` in the hook's working directory nor a `PYTHON*` variable reaches it. `unzip` and `bsdtar` run without the caller's `UNZIP`, `UNZIPOPT`, `ZIPINFO`, `ZIPINFOOPT`, `TAR_READER_OPTIONS` and `TAR_WRITER_OPTIONS` (unset in a subshell, so the entry still gets them): through them an option would reach the extractor, for example `ZIPINFO=-x …` or `UNZIP=-x <member>` (the install fails), `UNZIP=-aa` (the binary is converted as text and crashes) or `TAR_READER_OPTIONS=zip:hdrcharset=…` (names decoded otherwise) (executed 2026-12-05, `bootstrap/test/extractors.test.ts`; the list comes from Info-ZIP's usage and bsdtar 3.7.4's strings, `TAPE` does not matter with `-f`). Before any of them reads it, the archive must begin with the zip signature `PK\003\004` (checked with `od`), since `bsdtar` would also read tar, cpio and other formats. Each prints a control character in a name escaped (`^J`, `\n`), so a name never spans two lines and the archive check ("Archive contents", above) is the same for all three, with one difference left: in an archive marked as made on FAT, `bsdtar` reads a `\` in a name as `/`, where `unzip` and `python3` refuse the name (the review's probe; the pinned SHA256 is checked first, so a pinned Bun archive never gets there) (executed 2026-12-05, `bootstrap/test/extractors.test.ts`: `unzip` 6.00 and Python 3.13 on Debian 13, `bsdtar` 3.7.4 in `debian:trixie-slim`). BusyBox's `unzip` is never used: it has no `-Z1` and no `-v`, and its `-l` drops a leading `../` or `/` from a name and prints control characters as `?`, so the check could not see such a name (executed, BusyBox 1.37.0). With none of the three and no package of the distribution, an install fails with one `getty-bun: ` line naming them. A BusyBox built to prefer its applets (Debian's `busybox-static` 1.37.0) runs its own `unzip` before `PATH` when it is the `sh`: that applet fails the probe, so the starter goes on to `bsdtar` or `python3` and never reaches an Info-ZIP `unzip` on `PATH`; with neither, it takes the distribution's `unzip` package (below), whose binary it runs by absolute path, so the applet does not shadow it, and only where that is not possible does the install fail with that line although `unzip` is installed (executed 2026-12-05 in `debian:trixie-slim` with `busybox-static` 1.37.0 as `sh`: with `python3` the install succeeds, without it failed up to 0.3.0-rc.2; with the package fallback it succeeds without `python3` too, the review's run of 2026-12-06, exit 0 in 23 s; card `k60`, where its `uname` applet likewise runs before the suite's fake `uname`). The fast path needs none of them |
+| `curl`, or else `wget` | `curl` with `-q` (no `~/.curlrc`); GNU Wget 1.16 or later with `--no-config` (no wgetrc). A `wget` counts only when `wget --no-config --version` exits 0: BusyBox's `wget` (Alpine's) has no `--no-config` (`unrecognized option`, exit 1; executed, BusyBox 1.37.0 on Debian and in `alpine:3`) and is never used, so without curl it gets the line below instead of a failed download (from 0.3.0-rc.3; `bootstrap/test/distro-unzip.test.ts`) |
 | `sha256sum`, or else `shasum` | coreutils `sha256sum`, or Perl's `shasum -a 256` |
 | `mktemp`, `mkdir`, `mv`, `rm`, `chmod`, `date`, `id`, `tr`, `cat`, `od`, `sleep`, `kill` | coreutils (tested) or the macOS base system (not checked); `mktemp` needs `-d` with a template |
 
@@ -576,6 +579,95 @@ change the download; a proxy comes from the usual environment variables (`https_
 `no_proxy`). A missing tool fails before anything is written, with one `getty-bun: `
 line naming it; a tool of the wrong kind fails at the step that uses it, also with one
 line.
+
+### Without an extractor or fetcher
+
+The starter never installs into the system. Without `curl` or `wget`, or without any
+extractor, its one `getty-bun: ` line ends with the complete command that installs the
+missing packages on this distribution, `sudo ` before each part unless the user is root
+(`id -u`). Each command works in a fresh container (executed 2026-12-06 as root in
+`debian:trixie-slim`, `ubuntu:24.04`, `fedora:latest` (45),
+`opensuse/leap`, `opensuse/tumbleweed`, `archlinux`, `alpine:3`); ack-doctor passes the
+line on as it is and offers the command:
+
+| `/etc/os-release` (`ID`, then each word of `ID_LIKE`; else `/usr/lib/os-release`) | Command |
+|---|---|
+| `debian`, `ubuntu` | `apt-get update && apt-get install -y <packages>`: a fresh container has no package lists, and `apt-get install` alone fails there (`Unable to locate package`) |
+| `fedora`, `rhel`, `centos` | `dnf install -y <packages>` (dnf fetches its metadata itself); `yum install -y <packages>` where there is no `dnf` but a `yum` (RHEL and CentOS 7, Amazon Linux 2) |
+| `opensuse*`, `suse`, `sles` | `zypper install -y <packages>` (zypper refreshes itself) |
+| `arch` | `pacman -Syu --noconfirm <packages>`: `pacman -S` fails in a fresh `archlinux` container (`database file for 'extra' does not exist`), and `-Sy` without `-u` is a partial upgrade, which Arch does not support |
+| `alpine` | `apk add <packages>` (apk loads its index itself; unreachable in practice: musl is no target, so the install stops earlier) |
+
+The packages are `curl` without a fetcher, `unzip` without an extractor, `curl unzip`
+without both. Elsewhere (macOS, another distribution, no os-release) the line has no
+command. The file is read line by line, never sourced.
+
+Without an extractor on `PATH` (and with a fetcher), the apt family (Debian, Ubuntu) and,
+for a user other than root, the dnf family (Fedora and the RHEL family: executed on
+AlmaLinux 8; RHEL itself with its subscription repositories is not checked) get Info-ZIP
+`unzip` from the distribution's own package before the Bun download, without root. It goes
+into the install's staging directory under the lock (`runtimes/bun/.staging/<id>/unzip/`),
+runs from there by absolute path and is removed with the staging directory on every exit,
+so the store keeps no `unzip` and the next install fetches it again. The decision, with the
+second network source it brings: [ADR 0016](../docs/adr/0016-distribution-unzip-fallback.md).
+Each tool runs with `TMPDIR` in the staging directory (apt-get writes a
+`clearsigned.message.*` there, else in `/tmp`, each time it reads an `InRelease`, even for
+`--print-uris`: strace in `debian:trixie-slim`, 2026-12-06) and in the background under the same
+watch as the Bun download (below, "Download"), so a signal the starter handles ends the
+install at once with its one line, and after a `SIGKILL` no tool runs for more than about
+a second:
+
+| Distribution | Fetch and unpack | Verification |
+|---|---|---|
+| `apt` family | `apt-get -qq download unzip` in the staging directory, `dpkg-deb -x` | apt checks the package against the hash in its package lists, which come from the signed `InRelease` (apt's documented behavior; not executed with a tampered package). Every `apt-get` call has `-o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=`: as root apt otherwise writes its binary cache (about 45 MB each) into `/var/cache/apt`, even for `--print-uris` (the review's run, 2026-12-06). With the system's package lists (checked first, under the lock in the staging directory, with `apt-get download --print-uris unzip`: no network, no write, as root too) the download uses them. Without them (a fresh container, an image whose lists were deleted) it first runs `apt-get -qq -c <staging>/unzip/apt/apt.conf -o Dir::State=<staging>/unzip/apt/state -o Dir::Cache=<staging>/unzip/apt/cache update`, the same signed source as a system update, then the download with the same options: lists, cache and apt's state stay in staging and leave with it, dpkg's status is only read, as root and as any other user. The `-c` file, which apt reads after the system's configuration (so its proxy settings stay), clears `APT::Update::Pre-Invoke`, `Post-Invoke`, `Post-Invoke-Success`, `Post-Invoke-Stats` and `Auth-Failure`: those hooks write outside staging (Debian's Docker images: docker-clean's `rm -f /var/cache/apt/*.bin …`, which as root deletes the system's files; Ubuntu: command-not-found and update-notifier), and `-o` cannot clear a list (executed 2026-12-06 in `debian:trixie-slim` with a marker hook in each of the first three; the other two are names from libapt-pkg's strings, the review's, not executed). `timeout` (coreutils) bounds the update to 120 s and the download to 60 s; a timeout ends in the line `… (apt-get update into private package lists failed: timed out after 120 s)`. The lists decide, not the update's exit code: an update whose third-party source fails ends with 100 although the distribution's lists arrived, and the install goes on; one that reaches no mirror only warns and exits 0, and when its lists still have no `unzip`, the line names apt's first warning (`… failed: W: Failed to fetch …`) |
+| `dnf` family, not as root | `dnf -q download --destdir=… unzip`, at most 180 s, with `--setopt=` `cachedir`, `system_cachedir`, `persistdir` and `logdir` in the staging directory and `countme=0` (so neither `~/.cache`, `~/.local/state/dnf5.log` nor a repository's `countme` state outside staging grows), then `rpmkeys --checksig --define '_pkgverify_level signature'`, `rpm2archive` and `tar -xz`. dnf 4 (RHEL 8 and 9) needs the `download` command from `dnf-plugins-core`: `rockylinux:9` has none, and the install ends with the line `(dnf download unzip failed: No such command: download. …)` and the command (the review's run, 2026-12-06). dnf 4 as a user also keeps its locks in `/var/tmp/dnf-<user>-<random>/`, whatever `cachedir` says, and leaves that directory behind; the starter removes the one this run created, on every exit (after a `SIGKILL` its watchdog does, once dnf has ended or after 5 s), and never one that was there before, which dnf reuses | dnf's repository checksums, then the package's signature against the keys in the rpm database: `rpmkeys --checksig` must exit 0 with `_pkgverify_level` set to `signature`. Without that define rpm 4.14.3 (`almalinux:8`) passes a package that has no signature on its digests alone (`digests OK`, exit 0; the review's run); with it the same package fails (`digests SIGNATURES NOT OK`, exit 1) and a signed one passes. rpm 6.1 (`fedora:latest`) refuses an unsigned package either way. Executed with the probe's `unsigned` mode (below) on both; earlier in `fedora:latest`: exit 1 for an empty key database and for a changed byte |
+
+Either way the unpacked `usr/bin/unzip` must pass the same probe as an `unzip` on `PATH`
+(`-v` naming Info-ZIP), and the archive check is the same. A step that fails ends the
+install with one line naming the step and the first line of its message, and the
+command above.
+
+**Root on the dnf family** gets no fallback, only the line with `dnf install -y unzip`,
+which root can run. With the fallback allowed and `persistdir` and `countme=0` in staging,
+dnf as root still wrote `/var/cache/dnf/packages.db` (2.8 MB, `almalinux:8`), and
+`rpmkeys --checksig` alone opens rpm's database for writing: `/var/lib/rpm/__db.001` to
+`__db.003` appear on RHEL 8, `rpmdb.sqlite-shm` and `-wal` change on Fedora 45 (executed
+2026-12-06 with the probe below and a starter without the root check).
+
+**What stays outside `GETTY_HOME`** (the probe below, a snapshot of `/` before and after,
+2026-12-06): nothing on `debian:trixie-slim` and `ubuntu:24.04`, as root and as uid 1000,
+with and without the system's package lists, and nothing on `fedora:latest` as uid 1000
+or as root (the line only). dnf 4 as a user (`almalinux:8`, `rockylinux:9`) leaves the
+changed mtime of `/var/tmp`, where its directory came and went; a `/var/tmp/dnf-<user>-*`
+that existed before stays and keeps what dnf 4 put into it (`locks/<hash>/`).
+
+**Signals.** A TERM during the fallback ends the starter 0.1 to 0.4 s later with its one
+line `getty-bun: stopped by a signal before Bun started`, no process left and the staging
+directory removed (`debian:trixie-slim` in the private `apt-get update`, `fedora:latest`
+and `almalinux:8` in `dnf download`). After a `SIGKILL` no process of the tool ran at once
+or 3 s later, and the staging directory stays, as it does for a download (above,
+"Install lock and `.installing`"): 23 MB 4 s into apt's private update, 27 MB 13 s into dnf on `fedora:latest`,
+125 MB 22 s into dnf on `almalinux:8`.
+
+**Cost** (Docker, uid 1000 unless named, Bun from `file://`, the distribution's real
+mirrors): with the system's package lists a few seconds (the package is 170 KiB; the
+whole `ensure` 13 to 18 s); without them, through the private update, 21 to 34 s for the
+whole `ensure` (`debian:trixie-slim` as root and as uid 1000, `ubuntu:24.04`; at most
+31 MB in staging, afterwards no lists, cache or `unzip` in `GETTY_HOME`); `fedora:latest`
+(45) 30 to 56 s, because dnf fetches about 89 MB of repository metadata into staging
+first; `almalinux:8` 131 to 171 s and 266 MB (171 s with other probes running beside it),
+close to dnf's bound of 180 s. A `SessionStart` hook with timeout 600 (skill
+`getty-bun-install`) covers the lock wait of 300 s, the fallback and Bun's download
+([docs/plan.md](../docs/plan.md), "Starter interface"). Other distributions get no such
+fallback, only the command. Up to 0.3.0-rc.2 none of this existed.
+
+**The probe.** `bootstrap/test/distro-unzip-probe.sh <image> <user|root>
+[ok|unsigned|term|kill]` runs the real starter in a fresh container without any extractor
+on `PATH` and compares the snapshot of `/`; it needs Docker and `.dev/fixtures`, and is no
+part of the suite (it pulls images and talks to the distribution's mirrors). Exit 0: nothing
+outside `GETTY_HOME` changed; 3: something did (listed); 2: a setup error. Its header names
+the options (`PROBE_LISTS=keep`, `PROBE_DNF_TMP=1`, `PROBE_NOPASSWD=1`, `PROBE_PREP`,
+`PROBE_AFTER`, `PROBE_STARTER`).
 
 ## POSIX starter: targets, `run-ready`, download
 
