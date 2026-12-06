@@ -794,7 +794,7 @@ lock. ARM64 fails as an unsupported target. (The `Add-Type` check and the ARM64 
 simulated through `PROCESSOR_ARCHITECTURE`: executed, CI 45572032454; there the check
 chose `windows-x64`, logged as `target windows-x64` by both per-hook cost jobs after a
 fresh `ensure` (jobs 139060757366 and 139060757556). The illegal-instruction fallback:
-source-checked (`getty-bun.ps1:692-709`), a local run with pwsh 7 on Linux and a
+source-checked (`getty-bun.ps1:693-710`), a local run with pwsh 7 on Linux and a
 fixture probe that exits with that code, not in CI. A real CPU without AVX2, and
 Constrained Language Mode, which also restricts the .NET calls the rest of the starter
 makes: not checked.)
@@ -810,7 +810,7 @@ tampered receipt or a missing or empty `bun.exe`, and `missing`: executed, CI
 45572032454. The slot order, a mismatching `windows-x64` slot not skipped for a ready
 baseline one, and `status` with neither slot: executed, CI 46035250753, the Windows
 PowerShell 5.1 and pwsh 7 legs, `bootstrap/test/fast-target.test.ts`, with planted slots.
-The own-functions-only rule: source-checked (`getty-bun.ps1:190-225`, `:826-917`), a
+The own-functions-only rule: source-checked (`getty-bun.ps1:191-226`, `:827-937`), a
 local run with pwsh 7 on Linux, not in CI.)
 
 **Limit: a CPU that loses AVX2.** The fast path does not detect the CPU, so a slot
@@ -832,7 +832,7 @@ before the entry starts. A failed probe is retried once after about 1 s (antivir
 hold a fresh `bun.exe`), a timed-out one is not; the move of the verified archive into
 staging and the rename into the slot are retried for about 10 s on sharing violations. (The download window against a stalling and a
 trickling local server, the probe kill and the timed-out probe without retry:
-source-checked (`getty-bun.ps1:357-425`, `:511-514`, `:529`), a local run with pwsh 7
+source-checked (`getty-bun.ps1:358-426`, `:512-515`, `:530`), a local run with pwsh 7
 on Linux, not in CI. The error-mode calls run, best effort, in every install of CI
 45572032454; that they took effect and keep a crash dialog away, the probe retry and the
 rename and archive move retries: not checked.)

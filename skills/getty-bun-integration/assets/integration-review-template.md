@@ -23,9 +23,9 @@ Contract version 1 (`gettyBun.contractVersion`), agent-bun-runtime release: ____
 | `onFailure` chosen per entry (`"closed"` only for guards on entries serving nothing but `PreToolUse`/`UserPromptSubmit`; `"open"` on any entry that serves `Stop`, `SubagentStop` or another event; `"silent"` only for a guard that must stay invisible on broken input); `maxInputBytes` fits the largest expected payload | | |
 | Effects per event within what the codec delivers; handler never writes stdout | | |
 | Bun child processes started with `--no-install --config=<empty file> --no-env-file`, `BUN_OPTIONS` and the other variables the starters remove (contract, "Bun without the project") removed | | |
-| Hooks call the starter's `run`; only `run`, `run-ready`, `ensure`, `status` used | | |
+| Hooks call the starter's `run`; only `run`, `run-ready`, `run-mcp` (MCP server lines), `ensure`, `status` used | | |
 | Hot hooks (short timeout, must not wait for an install) use `run-ready`, paired with a `SessionStart` hook that installs (`run` or `ensure`, timeout 600) | | |
-| MCP server through the starter (long-lived stdio server): `SessionStart` command hook `ensure` with timeout 600; stdout carries only the protocol; not through the `.cmd` (no shell form) | | |
+| MCP server through the starter (long-lived stdio server): its line runs `run-mcp`, never `run` or `run-ready`; `SessionStart` command hook `ensure` with timeout 600; stdout carries only the protocol; not through the `.cmd` (no shell form) | | |
 | Codex `command` and `commandWindows` in a hook file of its own, named by the Codex manifest; `"${PLUGIN_ROOT}"` quoted | | |
 | Claude Code hooks in `hooks/hooks.json`; to serve Windows, shell form dot-sourcing the committed `bootstrap/getty-bun.cmd` with `; exit $LASTEXITCODE` (ADR 0010, `getty-bun-install` section 3); arguments only words that mean the same to `sh` and PowerShell | | |
 | Hook timeouts set explicitly, above the lock wait plus one download; no starter call on `SessionEnd` or Codex `Interrupt` | | |
