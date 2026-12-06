@@ -132,8 +132,22 @@ getty-bun.ps1 <same commands>         identical behavior and exit codes
 - `GETTY_BUN_MIRROR` overrides the download base URL. The pinned checksum still decides.
 - The lock wait is bounded (default 300 s, `GETTY_BUN_LOCK_WAIT`). It must stay below the
   host hook timeout (Codex and Claude Code document 600 s for most command hooks), and
-  consumers set the hook timeout above the lock wait plus one download: a waiter that gets
-  the lock after a crashed holder downloads itself.
+  consumers set the hook timeout above the lock wait plus one install: a waiter that gets
+  the lock after a crashed holder installs itself. One install is one download, and on a
+  Linux system without an extractor first the distribution's `unzip` package
+  ([ADR 0016](adr/0016-distribution-unzip-fallback.md)).
+- `getty-bun.sh` bounds every install (`ensure` or `run`, from a hook or by hand)
+  by a time limit: its start plus the lock wait plus 270 s (`date +%s`; the 270 s are the
+  template's hook timeout of 600 s minus the default wait of 300 s minus 30 s for the
+  hash, the unpacking, the `--version` probe and the hook's own start). No new variable:
+  a consumer that raises the wait and the hook timeout together keeps the ratio. Within
+  the limit apt gets at most 180 s (120 s update into private lists, 60 s download), dnf
+  240 s or the time left minus 60 s, whichever is less, and no dnf at all below 60 s; Bun's
+  download gets the rest (curl `--max-time`, wget under `timeout --foreground`) and does
+  not start with less than 30 s left. Running into the limit ends the install with one
+  line naming it; the `.part` stays and the next start resumes it. With the defaults a
+  waiter that got the lock after 300 s still has 270 s, of which dnf takes at most 210 s.
+  Without `date +%s` the install has no limit, as before (`getty-bun.ps1` has none).
 - Fast path: no network, no hashing, and Bun is not started; the slot's receipt must match
   the pin (version and target) and its executable must be a non-empty file. A slot that
   does not match fails closed with a message; it is never overwritten. `bun --version` is
