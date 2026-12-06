@@ -451,13 +451,18 @@ are `null` when the OS does not provide them; the values above are the POSIX sta
 is released before Bun starts, so an entry never inherits it.
 
 A holder stopped by a signal it can handle (HUP, INT, TERM) removes `.installing` and its
-staging directory. One killed outright (SIGKILL, power loss) leaves both behind: the next
-holder overwrites `.installing`, and nothing removes the stale
+staging directory. One killed outright with SIGKILL leaves `.installing` behind (the next
+holder overwrites it); its staging directory goes too while a download or a package tool
+runs, since the watchdog beside that job (below, "Download") stops the job, waits up to
+5 s for it and removes the starter's own staging directory, never `.installing` and never
+`.downloads`. A SIGKILL of the starter's whole process group, which ends the watchdog with
+it, or a power loss leaves both behind, and nothing removes the stale
 `runtimes/bun/.staging/<id>/` in the MVP (no garbage collection), with the distribution
 fallback's package, lists or dnf metadata in it when one ran (`unzip/`: 23 MB 4 s into
 apt's private update, 125 MB 22 s into dnf on `almalinux:8`; below, "Without an extractor
-or fetcher"). A staging directory is safe to delete while no install runs; a
-published slot never refers to it.
+or fetcher"). A staging directory is safe to delete while no install runs; a published
+slot never refers to it, and with the install's time limit (below, "Download") one older
+than the lock wait plus 330 s belongs to no running install.
 
 ## Starting Bun: no project configuration
 
@@ -614,13 +619,15 @@ Each tool runs with `TMPDIR` in the staging directory (apt-get writes a
 `clearsigned.message.*` there, else in `/tmp`, each time it reads an `InRelease`, even for
 `--print-uris`: strace in `debian:trixie-slim`, 2026-12-06) and in the background under the same
 watch as the Bun download (below, "Download"), so a signal the starter handles ends the
-install at once with its one line, and after a `SIGKILL` no tool runs for more than about
-a second:
+install at once with its one line, and 3 s after a `SIGKILL` of the starter no tool runs.
+Each tool's limit runs under `timeout --foreground`, which stays in the starter's process
+group, so a `SIGKILL` to the whole group ends the tool with the starter (below,
+"Signals"). All of it counts against the install's time limit (below, "Download"):
 
 | Distribution | Fetch and unpack | Verification |
 |---|---|---|
-| `apt` family | `apt-get -qq download unzip` in the staging directory, `dpkg-deb -x` | apt checks the package against the hash in its package lists, which come from the signed `InRelease` (apt's documented behavior; not executed with a tampered package). Every `apt-get` call has `-o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=`: as root apt otherwise writes its binary cache (about 45 MB each) into `/var/cache/apt`, even for `--print-uris` (the review's run, 2026-12-06). With the system's package lists (checked first, under the lock in the staging directory, with `apt-get download --print-uris unzip`: no network, no write, as root too) the download uses them. Without them (a fresh container, an image whose lists were deleted) it first runs `apt-get -qq -c <staging>/unzip/apt/apt.conf -o Dir::State=<staging>/unzip/apt/state -o Dir::Cache=<staging>/unzip/apt/cache update`, the same signed source as a system update, then the download with the same options: lists, cache and apt's state stay in staging and leave with it, dpkg's status is only read, as root and as any other user. The `-c` file, which apt reads after the system's configuration (so its proxy settings stay), clears `APT::Update::Pre-Invoke`, `Post-Invoke`, `Post-Invoke-Success`, `Post-Invoke-Stats` and `Auth-Failure`: those hooks write outside staging (Debian's Docker images: docker-clean's `rm -f /var/cache/apt/*.bin …`, which as root deletes the system's files; Ubuntu: command-not-found and update-notifier), and `-o` cannot clear a list (executed 2026-12-06 in `debian:trixie-slim` with a marker hook in each of the first three; the other two are names from libapt-pkg's strings, the review's, not executed). `timeout` (coreutils) bounds the update to 120 s and the download to 60 s; a timeout ends in the line `… (apt-get update into private package lists failed: timed out after 120 s)`. The lists decide, not the update's exit code: an update whose third-party source fails ends with 100 although the distribution's lists arrived, and the install goes on; one that reaches no mirror only warns and exits 0, and when its lists still have no `unzip`, the line names apt's first warning (`… failed: W: Failed to fetch …`) |
-| `dnf` family, not as root | `dnf -q download --destdir=… unzip`, at most 180 s, with `--setopt=` `cachedir`, `system_cachedir`, `persistdir` and `logdir` in the staging directory and `countme=0` (so neither `~/.cache`, `~/.local/state/dnf5.log` nor a repository's `countme` state outside staging grows), then `rpmkeys --checksig --define '_pkgverify_level signature'`, `rpm2archive` and `tar -xz`. dnf 4 (RHEL 8 and 9) needs the `download` command from `dnf-plugins-core`: `rockylinux:9` has none, and the install ends with the line `(dnf download unzip failed: No such command: download. …)` and the command (the review's run, 2026-12-06). dnf 4 as a user also keeps its locks in `/var/tmp/dnf-<user>-<random>/`, whatever `cachedir` says, and leaves that directory behind; the starter removes the one this run created, on every exit (after a `SIGKILL` its watchdog does, once dnf has ended or after 5 s), and never one that was there before, which dnf reuses | dnf's repository checksums, then the package's signature against the keys in the rpm database: `rpmkeys --checksig` must exit 0 with `_pkgverify_level` set to `signature`. Without that define rpm 4.14.3 (`almalinux:8`) passes a package that has no signature on its digests alone (`digests OK`, exit 0; the review's run); with it the same package fails (`digests SIGNATURES NOT OK`, exit 1) and a signed one passes. rpm 6.1 (`fedora:latest`) refuses an unsigned package either way. Executed with the probe's `unsigned` mode (below) on both; earlier in `fedora:latest`: exit 1 for an empty key database and for a changed byte |
+| `apt` family | `apt-get -qq download unzip` in the staging directory, `dpkg-deb -x` | apt checks the package against the hash in its package lists, which come from the signed `InRelease` (apt's documented behavior; not executed with a tampered package). Every `apt-get` call has `-o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=`: as root apt otherwise writes its binary cache (about 45 MB each) into `/var/cache/apt`, even for `--print-uris` (the review's run, 2026-12-06). With the system's package lists (checked first, under the lock in the staging directory, with `apt-get download --print-uris unzip`: no network, no write, as root too) the download uses them; when that download fails (lists that name a version the mirror no longer has), the starter goes once through private lists as below. Without them (a fresh container, an image whose lists were deleted) it first runs `apt-get -qq -c <staging>/unzip/apt/apt.conf -o Dir::State=<staging>/unzip/apt/state -o Dir::Cache=<staging>/unzip/apt/cache update`, the same signed source as a system update, then the download with the same options: lists, cache and apt's state stay in staging and leave with it, dpkg's status is only read, as root and as any other user. The `-c` file, which apt reads after the system's configuration (so its proxy settings stay), clears `APT::Update::Pre-Invoke`, `Post-Invoke`, `Post-Invoke-Success`, `Post-Invoke-Stats` and `Auth-Failure`: those hooks write outside staging (Debian's Docker images: docker-clean's `rm -f /var/cache/apt/*.bin …`, which as root deletes the system's files; Ubuntu: command-not-found and update-notifier), and `-o` cannot clear a list (executed 2026-12-06 in `debian:trixie-slim` with a marker hook in each of the first three; the other two are names from libapt-pkg's strings, the review's, not executed). `timeout --foreground` (coreutils) bounds the update to 120 s and the download to 60 s; a timeout ends in the line `… (apt-get update into private package lists failed: timed out after 120 s)`. The lists decide, not the update's exit code: an update whose third-party source fails ends with 100 although the distribution's lists arrived, and the install goes on; one that reaches no mirror only warns and exits 0, and when its lists still have no `unzip`, the line names apt's first warning (`… failed: W: Failed to fetch …`) |
+| `dnf` family, not as root | `dnf -q download --destdir=… unzip`, at most 240 s, less when the install's time limit leaves less than 240 + 60 s (dnf gets the time left minus 60 s, so Bun's download keeps 60 s), and not at all below 60 s (the line then names the limit and the command), with `--setopt=` `cachedir`, `system_cachedir`, `persistdir` and `logdir` in the staging directory and `countme=0` (so neither `~/.cache`, `~/.local/state/dnf5.log` nor a repository's `countme` state outside staging grows), then `rpmkeys --checksig --define '_pkgverify_level signature'`, `rpm2archive` and `tar -xz`. dnf 4 (RHEL 8 and 9) needs the `download` command from `dnf-plugins-core`: `rockylinux:9` has none, and the install ends with the line `(dnf download unzip failed: No such command: download. …)` and the command (the review's run, 2026-12-06). dnf 4 as a user also keeps its locks in `/var/tmp/dnf-<user>-<random>/locks/<sha1>/`, one per directory it locks (the SHA-1 of the path: `cachedir`, `persistdir`, `logdir`), whatever `cachedir` says, and leaves them behind; on every exit (after a `SIGKILL` its watchdog does, once dnf has ended or after 5 s) the starter removes the `locks/<sha1>/` of its own three staging paths from every such directory, then `locks/` and the directory with `rmdir` only, and only those this run created: one that was there before, which dnf reuses, keeps its other entries, and one that another dnf of the same user is using is never emptied. Without `sha1sum` it removes no lock entry, only empty directories | dnf's repository checksums, then the package's signature against the keys in the rpm database: `rpmkeys --checksig` must exit 0 with `_pkgverify_level` set to `signature`. Without that define rpm 4.14.3 (`almalinux:8`) passes a package that has no signature on its digests alone (`digests OK`, exit 0; the review's run); with it the same package fails (`digests SIGNATURES NOT OK`, exit 1) and a signed one passes. rpm 6.1 (`fedora:latest`) refuses an unsigned package either way. Executed with the probe's `unsigned` mode (below) on both; earlier in `fedora:latest`: exit 1 for an empty key database and for a changed byte |
 
 Either way the unpacked `usr/bin/unzip` must pass the same probe as an `unzip` on `PATH`
 (`-v` naming Info-ZIP), and the archive check is the same. A step that fails ends the
@@ -639,15 +646,27 @@ dnf as root still wrote `/var/cache/dnf/packages.db` (2.8 MB, `almalinux:8`), an
 with and without the system's package lists, and nothing on `fedora:latest` as uid 1000
 or as root (the line only). dnf 4 as a user (`almalinux:8`, `rockylinux:9`) leaves the
 changed mtime of `/var/tmp`, where its directory came and went; a `/var/tmp/dnf-<user>-*`
-that existed before stays and keeps what dnf 4 put into it (`locks/<hash>/`).
+that existed before stays, with only its mtime changed: dnf 4 reused it, and the starter
+removed the `locks/<sha1>/` and the `locks/` this run put into it (`almalinux:8` with
+`PROBE_DNF_TMP=1`, 2026-12-06).
 
-**Signals.** A TERM during the fallback ends the starter 0.1 to 0.4 s later with its one
-line `getty-bun: stopped by a signal before Bun started`, no process left and the staging
-directory removed (`debian:trixie-slim` in the private `apt-get update`, `fedora:latest`
-and `almalinux:8` in `dnf download`). After a `SIGKILL` no process of the tool ran at once
-or 3 s later, and the staging directory stays, as it does for a download (above,
-"Install lock and `.installing`"): 23 MB 4 s into apt's private update, 27 MB 13 s into dnf on `fedora:latest`,
-125 MB 22 s into dnf on `almalinux:8`.
+**Signals** (the probe's `term`, `kill` and `gkill` modes, uid 1000, `debian:trixie-slim`
+5 s into the private `apt-get update`, `fedora:latest` 12 s and `almalinux:8` 20 s into
+`dnf download`, with the limits under `timeout --foreground`, 2026-12-06). A TERM ends the
+starter 0.3 s later with its one line `getty-bun: stopped by a signal before Bun started`
+and the staging directory removed; dnf was gone at once, while on Debian one of apt's
+methods (`/usr/lib/apt/methods/store`) still ran at once and was gone 3 s later (TERM
+reaches `apt-get`, not its methods, which end when `apt-get` has). A `SIGKILL` of the
+starter alone: at once only the watchdog (and on Debian the same apt method) still ran,
+3 s later nothing, and the watchdog had removed the staging directory and, on
+`almalinux:8`, dnf 4's new `/var/tmp` directory (only the mtime of `/var/tmp` changed).
+A `SIGKILL` to the starter's whole process group (the way a host may end a hook): no
+process ran at once or 3 s later, since `timeout --foreground` keeps the tool in that
+group, but with the watchdog gone the staging directory stays (above, "Install lock and
+`.installing`": 28 MB on Debian, 34 MB on `fedora:latest`, 128 MB on `almalinux:8`), and
+on `almalinux:8` so does dnf 4's `/var/tmp/dnf-<user>-<random>/locks/<sha1>/`. Without
+`--foreground`, `timeout` puts the tool into a group of its own, which a group kill
+misses (the re-review's measurement).
 
 **Cost** (Docker, uid 1000 unless named, Bun from `file://`, the distribution's real
 mirrors): with the system's package lists a few seconds (the package is 170 KiB; the
@@ -656,15 +675,27 @@ whole `ensure` (`debian:trixie-slim` as root and as uid 1000, `ubuntu:24.04`; at
 31 MB in staging, afterwards no lists, cache or `unzip` in `GETTY_HOME`); `fedora:latest`
 (45) 30 to 56 s, because dnf fetches about 89 MB of repository metadata into staging
 first; `almalinux:8` 131 to 171 s and 266 MB (171 s with other probes running beside it),
-close to dnf's bound of 180 s. A `SessionStart` hook with timeout 600 (skill
-`getty-bun-install`) covers the lock wait of 300 s, the fallback and Bun's download
-([docs/plan.md](../docs/plan.md), "Starter interface"). Other distributions get no such
-fallback, only the command. Up to 0.3.0-rc.2 none of this existed.
+inside dnf's bound of 240 s. A `SessionStart` hook with timeout 600 (skill
+`getty-bun-install`) covers the lock wait of 300 s, the fallback and Bun's download: the
+install's time limit (below, "Download") ends every install by its start plus the lock
+wait plus 270 s, 570 s with the defaults ([docs/plan.md](../docs/plan.md), "Starter
+interface"). A dnf that reaches its bound ends the install with
+`… (dnf download unzip failed: timed out after 240 s); … install with: sudo dnf install -y unzip`
+(or the shorter bound it had), exit 1; each next start tries again from the beginning,
+for as long again, since staging went with the install. **A waiter behind a slow holder:**
+an install on `almalinux:8` (130 to 240 s of dnf plus Bun's download) can hold the lock
+longer than the lock wait of 300 s; the other hooks of the same pin that start meanwhile
+fail once with `timed out after 300 s waiting for the install lock …; see …/.installing`,
+and the next session finds the slot ready. Other distributions get no such fallback, only
+the command. Up to 0.3.0-rc.2 none of this existed.
 
 **The probe.** `bootstrap/test/distro-unzip-probe.sh <image> <user|root>
-[ok|unsigned|term|kill]` runs the real starter in a fresh container without any extractor
-on `PATH` and compares the snapshot of `/`; it needs Docker and `.dev/fixtures`, and is no
-part of the suite (it pulls images and talks to the distribution's mirrors). Exit 0: nothing
+[ok|unsigned|term|kill|gkill]` runs the real starter in a fresh container without any
+extractor on `PATH` and compares the snapshot of `/`; `gkill` starts the starter under
+`setsid` and sends `SIGKILL` to its whole process group. It needs Docker and
+`.dev/fixtures`, and is no part of the suite (it pulls images and talks to the
+distribution's mirrors); CI's job `distro-unzip-probe` runs it with `fedora:latest` as
+uid 1000 (`ok`, `unsigned`) and as root. Exit 0: nothing
 outside `GETTY_HOME` changed; 3: something did (listed); 2: a setup error. Its header names
 the options (`PROBE_LISTS=keep`, `PROBE_DNF_TMP=1`, `PROBE_NOPASSWD=1`, `PROBE_PREP`,
 `PROBE_AFTER`, `PROBE_STARTER`).
@@ -846,7 +877,33 @@ one without, and the deletion after a checksum mismatch with curl 8.14.1 and GNU
 1.25.0.) **Limit:** the watchdog sees a starter that is killed but not yet reaped by its
 parent (a zombie) as alive, so the download runs on until its parent reaps it; a host
 process that never waits for its children keeps it running (executed with a Python
-parent that waited only after six seconds: `curl` stopped 0.5 s after the reap).
+parent that waited only after six seconds: `curl` stopped 0.5 s after the reap). After a
+`SIGKILL` of the starter the watchdog waits up to 5 s for the job to end and then removes
+the starter's own staging directory (and, after `dnf download`, its own dnf 4 lock
+entries); never `.installing` and never `.downloads`, so the `.part` stays. Where `/proc`
+is missing (macOS) it counts the job as ended at once.
+
+**The install's time limit.** Every install, whether a hook or a manual `ensure` or `run`
+started it, has until its start plus the lock wait plus 270 s (`GETTY_BUN_LOCK_WAIT`,
+default 300: 570 s, 30 s inside the `SessionStart` timeout of 600 s the skill
+`getty-bun-install` sets; the 30 s are for the hash, the unpacking, the `--version` probe
+and the hook's own start). The clock is `date +%s` (GNU coreutils 9.7 and BusyBox 1.37: executed;
+macOS: `bootstrap/test/deadline.test.ts` on CI's two macOS legs, not run yet); without it
+there is no limit. A waiter that got the
+lock only after the full wait still has 270 s. The distribution fallback above takes its
+share first (apt at most 180 s, dnf at most 240 s and never more than the time left minus
+60 s); Bun's download gets what is left: curl `--max-time <rest>`, wget under
+`timeout --foreground <rest>` (without a `timeout` that takes `--foreground`, wget has no
+total bound, only `-T 60`). Besides that the download keeps its other bounds:
+`--connect-timeout 30` and `--speed-limit 1024 --speed-time 60` for curl, `-T 60` for wget.
+With less than 30 s left the download does not start:
+`getty-bun: download of <url> not started: only <n> s left of the install's time limit (lock wait + 270 s); the next start tries again`.
+One that reaches the limit ends with
+`getty-bun: download of <url> stopped after <n> s at the install's time limit (lock wait + 270 s); the partial file stays and the next start resumes it`
+(curl exit 28 or `timeout` exit 124 with the limit reached); both exit 1, and the `.part`
+stays for the next start to resume (`bootstrap/test/deadline.test.ts`, with a `date` on
+`PATH` that moves the clock). A manual `ensure` gets the same limit: on a slow line it may
+take two or more starts to finish a download, each resuming where the last stopped.
 
 ## Windows starter
 

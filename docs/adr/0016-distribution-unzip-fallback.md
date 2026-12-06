@@ -3,7 +3,8 @@
 Status: accepted, 2026-12-06 (owner decision after the beta report of 2026-12-06: name the
 package command, and without root fetch the extractor from the distribution's own package;
 hub decisions after the review of the same day for the signature check, the limits and
-root). Extends [0002](0002-install-on-demand.md) and [0007](0007-starter-rules-after-phase-1.md);
+root; owner decision after the re-review of the same day: dnf 240 s within a time limit per
+install). Extends [0002](0002-install-on-demand.md) and [0007](0007-starter-rules-after-phase-1.md);
 amends nothing in them.
 
 ## Context
@@ -44,9 +45,12 @@ on GitHub, checked against the pinned SHA256.
   or change. Where a tool cannot be kept inside, the starter undoes what it can prove is
   its own, or does not use the tool:
   - dnf 4 as a user creates `/var/tmp/dnf-<user>-<random>/` for its locks whatever its
-    cache setting; the starter removes the one this run created (after a `SIGKILL` its
-    watchdog does) and never one that was there before (dnf reuses that one). The mtime of
-    `/var/tmp` stays changed.
+    cache setting, one `locks/<sha1>/` per directory it locks (the SHA-1 of the path).
+    The starter removes only the `locks/<sha1>/` of its own staging paths in every such
+    directory, then removes `locks/` and the directory with `rmdir`, and only those this
+    run created (after a `SIGKILL` its watchdog does): a directory that was there before,
+    which dnf reuses, keeps everything but this run's entries, and a directory another
+    dnf is using is never emptied. The mtime of `/var/tmp` stays changed.
   - As root, dnf and `rpmkeys` still write system state (`/var/cache/dnf/packages.db`,
     rpm's database environment), so root gets no dnf fallback: the line with the command
     (without `sudo`) is enough, since root can run it.
@@ -54,29 +58,49 @@ on GitHub, checked against the pinned SHA256.
     every apt call, the check whether the lists know `unzip` included, runs under the lock
     with `TMPDIR` in staging: apt writes a `clearsigned.message.*` into `TMPDIR`, else into
     `/tmp`, whenever it reads an `InRelease`.
-- **Bounded and stoppable.** The network steps have a time limit (apt: 120 s update, 60 s
-  download; dnf: 180 s), and every package tool runs in the background under the same
-  watch as Bun's download: a signal the starter handles stops the tool and ends the
-  install at once with its one line, and after a `SIGKILL` of the starter no tool runs
-  for more than about a second.
+- **Bounded and stoppable.** Every install has a time limit: its start plus the lock wait
+  plus 270 s ([docs/plan.md](../plan.md), "Starter interface"). Within it the network
+  steps have limits of their own (apt: 120 s update, 60 s download; dnf: 240 s or the
+  time left minus 60 s, whichever is less, and no dnf below 60 s, so Bun's download keeps
+  at least 60 s), and Bun's download gets the rest. Each limit runs under
+  `timeout --foreground`, which stays in the starter's process group. Every package tool
+  runs in the background under the same watch as Bun's download: a signal the starter
+  handles stops the tool and ends the install at once with its one line; after a
+  `SIGKILL` of the starter its watchdog stops the tool, waits up to 5 s for it to end and
+  removes the install's own staging directory (never `.installing`, which a next holder
+  may already have written, and never `.downloads`); a `SIGKILL` to the starter's whole
+  process group ends the tool with it, but leaves the staging directory (and dnf 4's
+  lock directory in `/var/tmp`), since the watchdog dies too. Measured with the probe on
+  `debian:trixie-slim`, `fedora:latest` and `almalinux:8` (2026-12-06): TERM ends the
+  starter in 0.3 s with staging removed; after a `SIGKILL` of the starter alone nothing
+  ran 3 s later and staging was gone; after a `SIGKILL` of the group nothing ran at once,
+  and 28 to 128 MB of staging stayed. apt's methods are not in `timeout`'s reach: one
+  (`store`) outlived a TERM or `SIGKILL` of the starter by less than 3 s.
 
 ## Consequences
 
-- The hook budget of 0007 grows: a consumer sets the hook timeout above the lock wait
-  plus one install, which on a system without an extractor is the fallback (at most
-  180 s) and one download. With the default lock wait of 300 s and the `SessionStart`
-  timeout of 600 s, 120 s remain for Bun's download in the worst case
-  ([docs/plan.md](../plan.md), "Starter interface").
+- The hook budget of 0007 holds through the install's time limit: with the default lock
+  wait of 300 s an install ends by 570 s after its start, 30 s inside the `SessionStart`
+  timeout of 600 s, and a waiter that got the lock after 300 s has 270 s for the fallback
+  (dnf at most 210 s then) and Bun's download ([docs/plan.md](../plan.md), "Starter
+  interface"). An install that runs into the limit fails with one line and exit 1 instead
+  of being killed by the host; the next start resumes the download, the fallback starts
+  over.
 - An install without an extractor depends on the distribution's mirrors as well as on
-  GitHub, takes longer (seconds with apt and package lists, up to about 150 s with dnf on
+  GitHub, takes longer (seconds with apt and package lists, 130 to 170 s with dnf on
   RHEL 8, which fetches the repository metadata into staging) and repeats that for every
   new Bun version.
 - dnf 4 (RHEL 8 and 9) needs the `download` command from `dnf-plugins-core`; without it
   the line names the failed step and the command.
-- A `SIGKILL`ed install leaves its staging directory, the fallback's included (no garbage
-  collection in the MVP), as it already did for the download.
+- A `SIGKILL` of the starter alone leaves no staging directory: the watchdog removes it.
+  A `SIGKILL` of the whole process group, or a power loss, ends the watchdog too and
+  leaves the staging directory, the fallback's included (no garbage collection in the
+  MVP; with the time limit, a staging directory older than the lock wait plus 330 s
+  belongs to no running install, the threshold a later cleanup by age can use).
 - The scenario suite covers the apt path with fakes on Debian-like hosts; the dnf path and
   the real tools are covered by the Docker probe `bootstrap/test/distro-unzip-probe.sh`,
-  which compares a snapshot of `/` before and after.
+  which compares a snapshot of `/` before and after; CI runs it with `fedora:latest`
+  (uid 1000 installing, uid 1000 with an unsigned package, root).
 - `contractVersion` stays 1: no new command, variable or exit code; only the text of the
-  one line grows.
+  one line grows, and the install's time limit hangs on the existing
+  `GETTY_BUN_LOCK_WAIT`.

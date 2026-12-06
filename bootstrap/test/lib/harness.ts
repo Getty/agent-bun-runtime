@@ -121,6 +121,11 @@ export interface ServerOptions {
    * file). A cut response announces the whole length it would have sent.
    */
   cut?: { afterBytes: number; mode: "stall" | "drop" | "end"; requests?: number };
+  /**
+   * Seconds a silent connection stays open (Bun.serve's idleTimeout, default 10, at most 255):
+   * a "stall" that must outlast 10 s sets it
+   */
+  idleTimeout?: number;
 }
 
 /**
@@ -225,6 +230,7 @@ export function startServer(routes: Record<string, Uint8Array>, opts: ServerOpti
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
+    ...(opts.idleTimeout === undefined ? {} : { idleTimeout: opts.idleTimeout }),
     async fetch(req) {
       const path = new URL(req.url).pathname;
       counts.set(path, (counts.get(path) ?? 0) + 1);

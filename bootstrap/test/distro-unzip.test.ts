@@ -100,9 +100,10 @@ function serve(routes: Record<string, Uint8Array>) {
  * apt-get update does when the mirror cannot be reached; partial: writes the lists but exits 100
  * with an error for another source; hang: records its PID in <tmp>/fakes/update.pid and sleeps);
  * download: how "apt-get download unzip" ends, which also needs lists: the system's, or the
- * private ones its -o Dir::State names.
+ * private ones its -o Dir::State names (stale: the system's lists name a version the mirror no
+ * longer has, 404; with private lists it works).
  */
-type AptMode = { lists: boolean; download: "ok" | "fail"; update?: "ok" | "fail" | "unreachable" | "partial" | "hang" };
+type AptMode = { lists: boolean; download: "ok" | "fail" | "stale"; update?: "ok" | "fail" | "unreachable" | "partial" | "hang" };
 
 /**
  * Fakes of apt-get and dpkg-deb in <tmp>/fakes, logging each call (arguments, cwd and, for
@@ -116,7 +117,8 @@ async function aptFakes(sb: Sandbox, mode: AptMode, unzipSrc: string) {
     ok: `echo packages >"$state/lists/fake_Packages"; echo cache >"$cache/pkgcache.bin"; exit 0`,
     fail: `echo 'E: The repository http://deb.example trixie InRelease is not signed.' >&2; exit 100`,
     partial: `echo packages >"$state/lists/fake_Packages"; echo 'E: Failed to fetch https://third.example/dists/stable/InRelease  403  Forbidden' >&2; exit 100`,
-    hang: `echo $$ >'${join(dir, "update.pid")}'; sleep 60; exit 0`,
+    // like apt-get, it stops its children (the methods) when it gets a TERM
+    hang: `echo $$ >'${join(dir, "update.pid")}'; trap 'kill $! 2>/dev/null; exit 143' TERM; sleep 60 & wait $!; exit 0`,
     unreachable: `echo "W: Download is performed unsandboxed as root as file '$state/lists/partial/deb.example_InRelease' couldn't be accessed by user '_apt'. - pkgAcquire::Run (13: Permission denied)" >&2; echo 'W: Failed to fetch http://deb.example/debian/dists/trixie/InRelease  Could not connect to deb.example:80 - connect (111: Connection refused)' >&2; echo 'W: Some index files failed to download. They have been ignored, or old ones used instead.' >&2; exit 0`,
   }[mode.update ?? "ok"];
   await writeFile(
@@ -152,7 +154,11 @@ case " $* " in
     ${update} ;;
   *" download unzip "*)
     [ -n "$lists" ] || { echo 'E: Unable to locate package unzip' >&2; exit 100; }
-    ${mode.download === "ok" ? `printf 'not really a deb' >unzip_6.0_amd64.deb; exit 0` : `echo 'E: Failed to fetch http://deb.example/pool/u/unzip/unzip_6.0_amd64.deb  404  Not Found' >&2; exit 100`} ;;
+    ${{
+      ok: `printf 'not really a deb' >unzip_6.0_amd64.deb; exit 0`,
+      fail: `echo 'E: Failed to fetch http://deb.example/pool/u/unzip/unzip_6.0_amd64.deb  404  Not Found' >&2; exit 100`,
+      stale: `[ -n "$state" ] || { echo 'E: Failed to fetch http://deb.example/pool/u/unzip/unzip_6.0-28_amd64.deb  404  Not Found' >&2; exit 100; }; printf 'not really a deb' >unzip_6.0_amd64.deb; exit 0`,
+    }[mode.download]} ;;
 esac
 echo "fake apt-get: unexpected call $*" >&2
 exit 99
@@ -296,6 +302,7 @@ describe.skipIf(skip)(`no extractor on PATH, Debian-like [${STARTER}]${skip ? ` 
       `#!/bin/sh
 printf 'timeout %s\\n' "$*" >>'${join(sb.tmp, "fakes", "log")}'
 case " $* " in *" update "*) exit 124 ;; esac
+if [ "$1" = --foreground ]; then shift; fi
 shift
 exec "$@"
 `,
@@ -307,7 +314,7 @@ exec "$@"
     const line = failureLine(r);
     expect(line).toContain("(apt-get update into private package lists failed: timed out after 120 s)");
     expect(line.endsWith(`; install with: ${sudo}apt-get update && ${sudo}apt-get install -y unzip`)).toBe(true);
-    expect((await apt.calls()).some((c) => /^timeout 120 apt-get -qq -c \S+ -o Dir::State=/.test(c))).toBe(true);
+    expect((await apt.calls()).some((c) => /^timeout --foreground 120 apt-get -qq -c \S+ -o Dir::State=/.test(c))).toBe(true);
     expect(server.total()).toBe(0);
     expect(await stagingLeft(sb)).toEqual([]);
   });
@@ -362,7 +369,29 @@ exec "$@"
     await live.exit(10_000);
     await Bun.sleep(3000);
     expect(kids.filter(stillRunning), "processes of the update still running 3 s after the starter was killed").toEqual([]);
-    // a killed starter cannot clean up: its staging directory stays (no garbage collection in the MVP)
+    // the watchdog removes the killed starter's staging directory once the update has ended
+    // (re-review, section 4 item 7); .installing stays for the next holder to overwrite
+    expect(await stagingLeft(sb)).toEqual([]);
+  });
+
+  test("system lists that name a version the mirror no longer has: one try through private lists, then the install", async () => {
+    // re-review K1: apt-get download with the system's lists ends in 404
+    const server = serve(await realRoutes());
+    const sb = await sandbox({ mirror: server.url });
+    const apt = await aptFakes(sb, { lists: true, download: "stale" }, realUnzip!);
+    const env = await onlyTools(sb, apt.tools);
+    const r = await starter(sb, ["ensure"], { env });
+    expectExit(r, 0);
+    expect(r.err).toBe("");
+    expect((await status(sb, { env })).state).toBe("ready");
+    const calls = (await apt.calls()).filter((c) => c.startsWith("apt-get "));
+    const downloads = calls.filter((c) => / download unzip \|/.test(c));
+    expect(downloads.length).toBe(2);
+    expect(downloads[0]).not.toContain("Dir::State=");
+    expect(downloads[1]).toContain("Dir::State=" + stagingDir(sb) + "/");
+    expect(calls.filter((c) => / update \|/.test(c)).length).toBe(1);
+    expect(await stagingLeft(sb)).toEqual([]);
+    expect(server.archives()).toBe(1);
   });
 
   test("as root the command has no sudo", async () => {

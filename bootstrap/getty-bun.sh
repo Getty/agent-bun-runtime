@@ -206,6 +206,9 @@ installing=
 dl_pid=
 wd_pid=
 dnf_tmp_before=
+dnf_lock_hashes=
+install_end=
+dl_secs=
 on_exit() {
   if [ -n "$wd_pid" ]; then kill "$wd_pid" 2>/dev/null; fi
   if [ -n "$dl_pid" ]; then
@@ -570,14 +573,63 @@ distro_unzip_ready() {
   unzip_from=$distro
 }
 
+# Whether timeout(1) takes --foreground (coreutils 8.13 and later; every apt and dnf
+# system has it): with it timeout stays in the starter's process group, so a SIGKILL of
+# that whole group also ends the tool, and it still hands a TERM on to the tool. Without
+# --foreground it would make a group of its own that outlives such a kill. Asked once.
+timeout_fg() {
+  if [ -z "$_tofg" ]; then
+    _tofg=no
+    if command -v timeout >/dev/null 2>&1 &&
+      timeout --foreground 5 true </dev/null >/dev/null 2>&1 9>&-; then _tofg=yes; fi
+  fi
+  [ "$_tofg" = yes ]
+}
+_tofg=
+
+# Seconds since the epoch in _t (date +%s: GNU, BusyBox and macOS date), empty when date
+# gives none.
+now_s() {
+  _t=$(date +%s 2>/dev/null) || _t=
+  case $_t in '' | *[!0-9]*) _t= ;; esac
+}
+
+# The install's time limit: its start plus the lock wait plus 270 s (a SessionStart hook
+# timeout of 600 s minus the default lock wait of 300 s minus 30 s for checking, unpacking
+# and starting). flock waits at most the lock wait, so the holder has at least about 270 s
+# for the distribution's unzip and Bun's download. Empty when date gives no time; then
+# neither has a bound from it.
+set_install_end() {
+  install_end=
+  now_s
+  [ -n "$_t" ] || return 0
+  _w=$lock_wait
+  while :; do
+    case $_w in
+      0?*) _w=${_w#0} ;;
+      *) break ;;
+    esac
+  done
+  if [ "${#_w}" -gt 6 ]; then _w=999999; fi
+  install_end=$((_t + _w + 270))
+}
+
+# _left: the seconds left until install_end (less than 0 once it is past), empty without one.
+time_left() {
+  _left=
+  [ -n "$install_end" ] || return 0
+  now_s
+  [ -n "$_t" ] || return 0
+  _left=$((install_end - _t))
+}
+
 # Runs the package tool "$@" under watch_job, as fetch runs the download: in the
 # directory $w_dir with TMPDIR $w_tmp (both in staging), stdin $w_in (default /dev/null),
 # stdout $w_out (default /dev/null), stderr $_err, without the lock (fd 9), and for at
-# most $w_secs seconds where coreutils timeout exists (every apt and dnf system has it;
-# exit 124 is the timeout, and timeout hands a signal on to the tool's process group).
+# most $w_secs seconds under timeout --foreground (timeout_fg; exit 124 is the timeout).
 # _rc is its exit code; w_secs, w_in and w_out are reset.
 watched() {
-  if [ -n "$w_secs" ] && command -v timeout >/dev/null 2>&1; then set -- timeout "$w_secs" "$@"; fi
+  if [ -n "$w_secs" ] && timeout_fg; then set -- timeout --foreground "$w_secs" "$@"; fi
   (cd -- "$w_dir" && TMPDIR=$w_tmp && export TMPDIR && exec "$@") \
     <"${w_in:-/dev/null}" >"${w_out:-/dev/null}" 2>"$_err" 9>&- &
   dl_pid=$!
@@ -595,30 +647,60 @@ apt_knows_unzip() {
   _err=$_e
 }
 
-# dnf 4 as a user keeps its locks in /var/tmp/dnf-<user>-<random>/ whatever cachedir
-# says (dnf.yum.misc.getCacheDir): it takes the first such directory of its user that
-# exists, else creates one, and leaves it behind. _l: those directories now, one per line.
+# apt-get download unzip into $_dd/pkg with the apt-get options "$@", at most 60 s.
+apt_download() {
+  _how='apt-get download unzip' _secs=60 w_secs=60 w_dir=$_dd/pkg
+  watched apt-get -qq "$@" download unzip
+  w_dir=$_dd
+}
+
+# dnf 4 as a user keeps its locks in /var/tmp/dnf-<user>-<random>/locks/<sha1 of the
+# directory locked>/ whatever cachedir says (dnf/lock.py _fit_lock_dir,
+# dnf.yum.misc.getCacheDir): it takes the first such directory of its user that exists,
+# else creates one, and leaves it behind; another dnf 4 of the same user may be using it.
+# _l: those directories and their locks/ now, one per line.
 dnf_tmp_list() {
   _l=''
   for _n in "$(id -un 2>/dev/null)" "$(id -u 2>/dev/null)"; do
     [ -n "$_n" ] || continue
     for _p in /var/tmp/dnf-"$_n"-*; do
-      if [ -d "$_p" ] && ! [ -L "$_p" ]; then _l=$_l$_p$nl; fi
+      if [ -d "$_p" ] && ! [ -L "$_p" ]; then
+        _l=$_l$_p$nl
+        if [ -d "$_p/locks" ] && ! [ -L "$_p/locks" ]; then _l=$_l$_p/locks$nl; fi
+      fi
     done
   done
 }
 
-# Removes each directory dnf_tmp_list finds now that was not there before dnf ran
-# ($dnf_tmp_before): only what this run created. One that existed stays, also when dnf
-# reused it.
+# dnf_lock_hashes: the sha1 of each directory this run's dnf locks ($_dd/cache, persist,
+# log), the names dnf 4 gives their lock directories; empty without sha1sum.
+dnf_lock_names() {
+  dnf_lock_hashes=
+  command -v sha1sum >/dev/null 2>&1 || return 0
+  for _d in cache persist log; do
+    _h=$(printf '%s' "$_dd/$_d" | sha1sum 2>/dev/null) || continue
+    _h=${_h%% *}
+    case $_h in *[!0-9a-f]*) continue ;; esac
+    [ "${#_h}" -eq 40 ] && dnf_lock_hashes="$dnf_lock_hashes $_h"
+  done
+}
+
+# Undoes in /var/tmp only what this run's dnf made: its own locks/<sha1> entries, in any
+# of the user's directories, then, with rmdir only, a locks/ and a directory that were not
+# there before dnf ran ($dnf_tmp_before). rmdir fails, and the directory stays, while
+# another dnf keeps its locks in it. A directory that existed stays.
 dnf_tmp_clean() {
   dnf_tmp_list
   _rest=$_l
   while [ -n "$_rest" ]; do
     _p=${_rest%%"$nl"*}
     _rest=${_rest#*"$nl"}
-    case $dnf_tmp_before in *"$nl$_p$nl"*) continue ;; esac
-    rm -rf -- "$_p" 2>/dev/null
+    case $_p in */locks) continue ;; esac
+    for _h in $dnf_lock_hashes; do
+      rm -rf -- "$_p/locks/$_h" 2>/dev/null
+    done
+    case $dnf_tmp_before in *"$nl$_p/locks$nl"*) ;; *) rmdir -- "$_p/locks" 2>/dev/null ;; esac
+    case $dnf_tmp_before in *"$nl$_p$nl"*) ;; *) rmdir -- "$_p" 2>/dev/null ;; esac
   done
   dnf_tmp_before=
 }
@@ -629,8 +711,9 @@ dnf_tmp_clean() {
 # it there and takes its usr/bin/unzip if that is Info-ZIP (info_zip, as for a system
 # unzip). Runs under the lock before the download; the staging directory and everything
 # in it go on every exit. Each tool runs under watched, the network ones with a time bound
-# (apt: 120 s update, 60 s download; dnf: 180 s), and keeps its state, cache, log and
-# temporary files in the staging directory.
+# (apt: 120 s update, 60 s download; dnf: 240 s, less when the install's time limit leaves
+# less than that plus 60 s for Bun's download, and no dnf below 60 s), and keeps its state,
+# cache, log and temporary files in the staging directory.
 distro_unzip() {
   _rc=0 _secs=''
   _dd=$stage/unzip
@@ -642,10 +725,14 @@ distro_unzip() {
     apt)
       # shellcheck disable=SC2086 # apt_nocache is a fixed list of options
       set -- $apt_nocache
-      # Without package lists that know unzip (a fresh container, an image whose lists were
-      # deleted) apt-get update into private lists in the staging directory first.
+      # With the system's lists the download first. Without lists that know unzip (a fresh
+      # container, an image whose lists were deleted), or when that download fails (lists
+      # that name a version the mirror no longer has: 404), once more through private lists:
+      # apt-get update into the staging directory first.
       apt_knows_unzip "$@"
+      if [ "$_rc" -eq 0 ]; then apt_download "$@"; fi
       if [ "$_rc" -ne 0 ]; then
+        rm -f -- "$_dd"/pkg/* 2>/dev/null
         # Lists, cache and apt's state go into the staging directory and leave with it; apt
         # checks the repository signatures as for a system update. dpkg's status stays read-only.
         mkdir -p -- "$_dd/apt/state/lists/partial" "$_dd/apt/cache/archives/partial" 2>/dev/null ||
@@ -669,11 +756,7 @@ distro_unzip() {
           _rc=$_urc
           if [ "$_rc" -eq 0 ]; then _rc=1; fi
         fi
-      fi
-      if [ "$_rc" -eq 0 ]; then
-        _how='apt-get download unzip' _secs=60 w_secs=60 w_dir=$_dd/pkg
-        watched apt-get -qq "$@" download unzip
-        w_dir=$_dd
+        if [ "$_rc" -eq 0 ]; then apt_download "$@"; fi
       fi
       if [ "$_rc" -eq 0 ]; then
         _how='dpkg-deb -x'
@@ -685,10 +768,19 @@ distro_unzip() {
       fi
       ;;
     dnf)
+      # At most 240 s, and 60 s left for Bun's download within the install's time limit.
+      _secs=240
+      time_left
+      if [ -n "$_left" ] && [ $((_left - 60)) -lt "$_secs" ]; then _secs=$((_left - 60)); fi
+      if [ "$_secs" -lt 60 ]; then
+        pkg_hint unzip
+        fail "no $no_extractor found on PATH (BusyBox unzip is not used), and the distribution's unzip package was not fetched: only $_left s left of the install's time limit (lock wait + 270 s), too few for dnf and the download; one is needed to install Bun into $slot$_hint"
+      fi
       # persistdir and countme=0: no repository state (countme) outside staging.
       dnf_tmp_list
       dnf_tmp_before=x$nl$_l
-      _how='dnf download unzip' _secs=180 w_secs=180
+      dnf_lock_names
+      _how='dnf download unzip' w_secs=$_secs
       watched dnf -q download --destdir="$_dd/pkg" --setopt=cachedir="$_dd/cache" \
         --setopt=system_cachedir="$_dd/cache" --setopt=persistdir="$_dd/persist" \
         --setopt=logdir="$_dd/log" --setopt=countme=0 unzip
@@ -728,7 +820,7 @@ distro_unzip() {
   _e=
   if [ -s "$_err" ]; then
     # apt's error first, else its first other line; never the warning apt gives as root
-    # before any download ("W: Download is performed unsandboxed as root …")
+    # before any download ("W: Download is performed unsandboxed as root ...")
     _e=$(sed -n '/^E: /{p;q;}' "$_err" 2>/dev/null)
     [ -n "$_e" ] || _e=$(sed -n '/^W: Download is performed unsandboxed/d;/./{p;q;}' "$_err" 2>/dev/null)
   fi
@@ -811,6 +903,7 @@ json_string() {
 }
 
 install() {
+  set_install_end
   need_tools
   mkdir -p -- "$lock_dir" 2>/dev/null || fail "cannot create the lock directory $lock_dir"
   (: >>"$lock") 2>/dev/null || fail "cannot open the lock file $lock"
@@ -888,6 +981,13 @@ install_locked() {
     fetch -c
   fi
   if [ "$_rc" -ne 0 ]; then
+    # curl --max-time ends with 28, timeout(1) with 124; at the limit, not for another reason
+    if [ -n "$dl_secs" ] && { [ "$_rc" -eq 28 ] || [ "$_rc" -eq 124 ]; }; then
+      time_left
+      if [ -n "$_left" ] && [ "$_left" -le 1 ]; then
+        fail "download of $url stopped after $dl_secs s at the install's time limit (lock wait + 270 s); the partial file stays and the next start resumes it"
+      fi
+    fi
     _err=
     if [ -s "$stage/download.err" ]; then _err=$(cat -- "$stage/download.err" 2>/dev/null); fi
     fail "download of $url failed ($fetcher exit $_rc): $(one_line "$_err")"
@@ -930,13 +1030,22 @@ install_locked() {
 
 # Downloads $url into $part with the fetcher's extra arguments "$@" (resume); _rc is the
 # fetcher's exit code. -q (first) and --no-config: no ~/.curlrc or wgetrc changes the
-# download. The fetcher runs under watch_job. Neither holds the lock (fd 9) nor the
-# caller's stdin, stdout or stderr.
+# download. It gets what is left of the install's time limit (dl_secs; curl --max-time,
+# wget under timeout --foreground) and does not start with less than 30 s left. The
+# fetcher runs under watch_job. Neither holds the lock (fd 9) nor the caller's stdin,
+# stdout or stderr.
 fetch() {
+  time_left
+  dl_secs=$_left
+  if [ -n "$dl_secs" ] && [ "$dl_secs" -lt 30 ]; then
+    fail "download of $url not started: only $dl_secs s left of the install's time limit (lock wait + 270 s); the next start tries again"
+  fi
   if [ "$fetcher" = curl ]; then
     set -- curl -q -fsS -L --connect-timeout 30 --speed-limit 1024 --speed-time 60 "$@" -o "$part" "$url"
+    if [ -n "$dl_secs" ]; then set -- "$@" --max-time "$dl_secs"; fi
   else
     set -- wget --no-config -q -T 60 "$@" -O "$part" "$url"
+    if [ -n "$dl_secs" ] && timeout_fg; then set -- timeout --foreground "$dl_secs" "$@"; fi
   fi
   "$@" </dev/null >/dev/null 2>"$stage/download.err" 9>&- &
   dl_pid=$!
@@ -947,21 +1056,22 @@ fetch() {
 # gone, so a SIGKILL of the starter leaves no download or package tool running for more
 # than about a second; a signal this shell traps ends the wait at once (wait returns), and
 # on_exit stops both before the one line. After a SIGKILL no on_exit runs, so the watchdog
-# also removes dnf 4's /var/tmp directory of this run (dnf_tmp_clean) once dnf has ended,
-# at most 5 s later. _rc is the job's exit code.
+# also cleans up once the job has ended (at most 5 s later): dnf 4's locks in /var/tmp
+# (dnf_tmp_clean) and this install's own staging directory, never .installing (the next
+# holder may have written it already) and never the .part in .downloads. The lock is free
+# by then: neither the job nor the watchdog holds fd 9. _rc is the job's exit code.
 watch_job() {
   _me=$$
   (
     while kill -0 "$_me" 2>/dev/null; do sleep 1; done
     kill "$dl_pid" 2>/dev/null
-    if [ -n "$dnf_tmp_before" ]; then
-      _n=0
-      while [ "$_n" -lt 5 ] && job_running; do
-        sleep 1
-        _n=$((_n + 1))
-      done
-      dnf_tmp_clean
-    fi
+    _n=0
+    while [ "$_n" -lt 5 ] && job_running; do
+      sleep 1
+      _n=$((_n + 1))
+    done
+    if [ -n "$dnf_tmp_before" ]; then dnf_tmp_clean; fi
+    if [ -n "$stage" ]; then rm -rf -- "$stage"; fi
   ) </dev/null >/dev/null 2>&1 9>&- &
   wd_pid=$!
   wait "$dl_pid"
@@ -973,7 +1083,7 @@ watch_job() {
 
 # The job $dl_pid still runs (Linux, /proc): not gone and no zombie. Once the starter is
 # gone, its exited job stays a zombie until something reaps it, which a container's
-# pid 1 may never do.
+# pid 1 may never do. Without /proc (macOS) the job counts as ended.
 job_running() {
   { read -r _s <"/proc/$dl_pid/stat"; } 2>/dev/null || return 1
   _s=${_s##*) }

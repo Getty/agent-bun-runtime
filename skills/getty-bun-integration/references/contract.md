@@ -59,7 +59,7 @@ Environment (contract tests):
 | --- | --- |
 | `GETTY_HOME` | Absolute root; overrides `~/.getty` (Windows: user profile plus `\.getty`; a drive-absolute or UNC path, UNC not checked). Set but not absolute is a starter failure. Tests always set it. |
 | `GETTY_BUN_MIRROR` | Download base URL, `<base>/bun-v<version>/<archive>`. The pinned checksum still decides. Schemes are the downloader's: `getty-bun.sh` with curl (http, https, file) or wget (no file; that path not checked); `getty-bun.ps1` http, https, file. |
-| `GETTY_BUN_LOCK_WAIT` | Bounded lock wait in whole seconds, default 300. Must stay below the host hook timeout, which the consumer sets above the wait plus one download (ADR 0007). |
+| `GETTY_BUN_LOCK_WAIT` | Bounded lock wait in whole seconds, default 300. Must stay below the host hook timeout, which the consumer sets above the wait plus one download (ADR 0007). `getty-bun.sh` also ends every install by its start plus this wait plus 270 s (the distribution fallback and Bun's download included; one `getty-bun: ` line, exit 1, the partial download stays for the next start), so a hook timeout of at least the wait plus 300 s is never reached by an install (ADR 0016; the template's 600 with the default 300). |
 | `GETTY_BUN_MCP_WAIT` | From 0.2.0, read by `run-mcp` only: how long it waits for a missing slot, in whole seconds, default 20 (below the 30 s both hosts give a server to start; leading zeros are dropped, more than six digits count as 999999). Not a whole number: `run-mcp` serves the stub with that reason. Keep it below the host's MCP start timeout. |
 
 ## Long-lived stdio server

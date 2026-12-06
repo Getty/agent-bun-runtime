@@ -6,13 +6,16 @@
 # after. Not part of the suite: it pulls images and talks to the distribution's mirrors.
 # Bun itself comes from the verified fixtures (GETTY_BUN_MIRROR=file:///mirror).
 #
-#   bootstrap/test/distro-unzip-probe.sh <image> <user|root> [ok|unsigned|term|kill]
+#   bootstrap/test/distro-unzip-probe.sh <image> <user|root> [ok|unsigned|term|kill|gkill]
 #
 #   ok        ensure, then status (default)
 #   unsigned  ensure with a dnf whose downloaded rpm loses its signature (rpmsign
 #             --delsign, rpm-sign installed first): the install must fail at rpmkeys
 #   term|kill SIGTERM or SIGKILL to the starter PROBE_AFTER seconds (default 5) after its
 #             start; then its exit, its stderr and the processes left at once and 3 s later
+#   gkill     as kill, but to the starter's whole process group (the starter runs under
+#             setsid, so the group is its own: it, the watchdog and every tool it started),
+#             the way a host may end a hook
 #
 # Environment: PROBE_LISTS=keep keeps apt's package lists (default: deleted, as in a
 # Dockerfile, so the starter needs private lists); PROBE_NOPASSWD=1 runs uid 1000 without
@@ -116,13 +119,13 @@ if [ "${1-}" = --inside ]; then
 fi
 
 usage() {
-  echo "usage: $0 <image> <user|root> [ok|unsigned|term|kill]" >&2
+  echo "usage: $0 <image> <user|root> [ok|unsigned|term|kill|gkill]" >&2
   exit 2
 }
 [ "$#" -ge 2 ] || usage
 image=$1 who=$2 mode=${3:-ok}
 case $who in user | root) ;; *) usage ;; esac
-case $mode in ok | unsigned | term | kill) ;; *) usage ;; esac
+case $mode in ok | unsigned | term | kill | gkill) ;; *) usage ;; esac
 
 here=$(cd -- "$(dirname -- "$0")" && pwd) || exit 2
 repo=$(cd -- "$here/../.." && pwd) || exit 2
@@ -160,26 +163,33 @@ if [ "$who" = user ]; then set -- -u 1000:1000; fi
 # next one (overlayfs: the setup's useradd copied /var up; seen with a starter that only
 # exits 0), so the snapshot is the second walk.
 dx snap before && dx snap before || exit 2
+# gkill: setsid makes the starter the leader of a group of its own (a background child of
+# a non-interactive sh is no group leader, so setsid execs in place and $! stays its PID)
+run='sh'
+if [ "$mode" = gkill ]; then run='setsid sh'; fi
 t0=$(date +%s.%N)
 docker exec "$@" -e HOME=/work/home -e GETTY_HOME=/work/gh -e GETTY_BUN_MIRROR=file:///mirror \
-  -e PATH=/probe-bin "$c" sh -c 'sh /starter/getty-bun.sh ensure & echo "$!" >/snapx/pid; wait "$!"; r=$?; date +%s.%N >/snapx/end; exit "$r"' \
+  -e PATH=/probe-bin "$c" sh -c "$run"' /starter/getty-bun.sh ensure & echo "$!" >/snapx/pid; wait "$!"; r=$?; date +%s.%N >/snapx/end; exit "$r"' \
   >"$work/out" 2>"$work/err" &
 job=$!
-if [ "$mode" = term ] || [ "$mode" = kill ]; then
+signalled=
+case $mode in term | kill | gkill) signalled=1 ;; esac
+if [ -n "$signalled" ]; then
   sleep "${PROBE_AFTER:-5}"
   echo "processes before the signal:"
   dx procs
-  sig=TERM
-  [ "$mode" = kill ] && sig=KILL
-  docker exec "$c" sh -c "date +%s.%N >/snapx/sig; kill -$sig \$(cat /snapx/pid)"
+  sig=TERM to=
+  if [ "$mode" != term ]; then sig=KILL; fi
+  if [ "$mode" = gkill ]; then to=-; fi
+  docker exec "$c" sh -c "date +%s.%N >/snapx/sig; kill -s $sig -- $to\$(cat /snapx/pid)"
 fi
 wait "$job"
 rc=$?
 t1=$(date +%s.%N)
 secs() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
 echo "ensure: exit $rc after $(secs "$t0" "$t1") s"
-if [ "$mode" = term ] || [ "$mode" = kill ]; then
-  echo "ended $(secs "$(docker exec "$c" cat /snapx/sig)" "$(docker exec "$c" cat /snapx/end)") s after the $sig (clock in the container)"
+if [ -n "$signalled" ]; then
+  echo "ended $(secs "$(docker exec "$c" cat /snapx/sig)" "$(docker exec "$c" cat /snapx/end)") s after the $sig${to:+ to the group} (clock in the container)"
   echo "processes at once:"
   dx procs
   sleep 3
