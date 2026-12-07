@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendCapped, cli } from "../src/upgrade-cli.js";
 import type { CliOptions } from "../src/upgrade-cli.js";
-import { authStatus, formatReport, isTime, parsePluginList, pluginsToUpdate, runUpgrade, schedulePlan, scheduledCommand } from "../src/upgrade.js";
+import { authStatus, formatReport, isBuiltin, isTime, parsePluginList, pathForSchedule, pluginsToUpdate, runUpgrade, schedulePlan, scheduledCommand } from "../src/upgrade.js";
 import type { Runner } from "../src/upgrade.js";
 
 // Every temp dir of this file; removed in afterEach, never the real home.
@@ -256,6 +256,100 @@ describe("schedulePlan quoting and environment", () => {
   });
 });
 
+describe("built-in plugins", () => {
+  test("isBuiltin is true for @builtin ids only", () => {
+    expect(isBuiltin("cc-plugin-verbs@builtin")).toBe(true);
+    expect(isBuiltin("ruler@getty")).toBe(false);
+    expect(isBuiltin("builtin@getty")).toBe(false);
+  });
+  test("a built-in without a version, before or after, is not in the versions nor the report", async () => {
+    const base = fake().run;
+    let listed = 0;
+    const run: Runner = async (cmd, args) => {
+      if (args.join(" ") === "plugin list --json") {
+        listed++;
+        const list = JSON.parse(listJson("1")) as object[];
+        list.push({ id: "verbs@builtin", scope: "user", enabled: true });
+        // appears only in the after-list as well
+        if (listed > 1) list.push({ id: "late@builtin", scope: "user", enabled: true });
+        return { code: 0, out: JSON.stringify(list) };
+      }
+      return base(cmd, args);
+    };
+    const r = await runUpgrade({ run, now: NOW });
+    expect(Object.keys(r.versionsBefore).some((k) => k.endsWith("@builtin"))).toBe(false);
+    expect(Object.keys(r.versionsAfter).some((k) => k.endsWith("@builtin"))).toBe(false);
+    expect(formatReport(r)).not.toContain("@builtin");
+    // the other plugins still report
+    expect(r.versionsBefore["ruler@getty"]).toBeDefined();
+  });
+});
+
+describe("pathForSchedule", () => {
+  const none = {};
+  test("drops the default .claude plugin cache entries and keeps the others in order", () => {
+    const path = "/opt/bin:/home/someone/.claude/plugins/cache/mk/plug/abc123/bin:/usr/bin:/home/someone/.claude/plugins/cache/mk/plug/def456/bin:/bin";
+    expect(pathForSchedule(path, none, "linux")).toBe("/opt/bin:/usr/bin:/bin");
+  });
+  test("an entry that is the cache directory itself is dropped, with or without a trailing slash", () => {
+    expect(pathForSchedule("/a:/home/someone/.claude/plugins/cache:/b", none, "linux")).toBe("/a:/b");
+    expect(pathForSchedule("/a:/home/someone/.claude/plugins/cache/:/b", none, "linux")).toBe("/a:/b");
+  });
+  test("a lookalike (.claude/plugins/cachex) is kept", () => {
+    expect(pathForSchedule("/a:/home/someone/.claude/plugins/cachex/bin:/b", none, "linux")).toBe("/a:/home/someone/.claude/plugins/cachex/bin:/b");
+  });
+  test("other .claude plugin directories are kept", () => {
+    expect(pathForSchedule("/home/someone/.claude/plugins/data/x/bin:/a", none, "linux")).toBe("/home/someone/.claude/plugins/data/x/bin:/a");
+  });
+  test("CLAUDE_CONFIG_DIR not named .claude: its cache and below are dropped, with or without a trailing slash", () => {
+    const path = "/a:/srv/cfg/plugins/cache/mk/p/h/bin:/srv/cfg/plugins/cache:/b";
+    expect(pathForSchedule(path, { CLAUDE_CONFIG_DIR: "/srv/cfg" }, "linux")).toBe("/a:/b");
+    expect(pathForSchedule(path, { CLAUDE_CONFIG_DIR: "/srv/cfg/" }, "linux")).toBe("/a:/b");
+  });
+  test("without CLAUDE_CONFIG_DIR a custom cache is kept; an empty one adds no rule", () => {
+    const path = "/a:/srv/cfg/plugins/cache/mk/p/h/bin:/b";
+    expect(pathForSchedule(path, none, "linux")).toBe(path);
+    expect(pathForSchedule(path, { CLAUDE_CONFIG_DIR: "" }, "linux")).toBe(path);
+    expect(pathForSchedule(path, { CLAUDE_CONFIG_DIR: undefined }, "linux")).toBe(path);
+  });
+  test("a sibling of the configured cache (plugins/cachex) is kept", () => {
+    expect(pathForSchedule("/srv/cfg/plugins/cachex/bin:/a", { CLAUDE_CONFIG_DIR: "/srv/cfg" }, "linux")).toBe("/srv/cfg/plugins/cachex/bin:/a");
+  });
+  test("win32: ';' separates, backslashes count as slashes, the rest keeps its spelling", () => {
+    const bs = String.fromCharCode(92);
+    const w = (...parts: string[]): string => parts.join(bs);
+    const keep1 = w("C:", "Windows", "System32");
+    const keep2 = w("C:", "Users", "someone", "bin");
+    const cache = w("C:", "Users", "someone", ".claude", "plugins", "cache", "mk", "p", "h", "bin");
+    const cfgCache = w("D:", "cfg", "plugins", "cache", "mk", "p", "h") + bs;
+    const path = [keep1, cache, keep2, cfgCache].join(";");
+    expect(pathForSchedule(path, {}, "win32")).toBe([keep1, keep2, cfgCache].join(";"));
+    expect(pathForSchedule(path, { CLAUDE_CONFIG_DIR: "D:" + bs + "cfg" + bs }, "win32")).toBe([keep1, keep2].join(";"));
+  });
+  test("win32 does not split on ':' (a drive letter), linux does not split on ';'", () => {
+    expect(pathForSchedule("C:/a;C:/b", {}, "win32")).toBe("C:/a;C:/b");
+    // one linux entry "/a;/home/…/cache/x" (it holds the cache path), so it goes as a whole
+    expect(pathForSchedule("/a;/home/someone/.claude/plugins/cache/x:/b", {}, "linux")).toBe("/b");
+    expect(pathForSchedule("/a;/b:/c", {}, "linux")).toBe("/a;/b:/c");
+  });
+});
+
+describe("package exports", () => {
+  test("./upgrade and ./upgrade-cli are exported with types and default", () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8")) as { exports: Record<string, unknown> };
+    expect(pkg.exports["./upgrade"]).toEqual({ types: "./dist/upgrade.d.ts", default: "./dist/upgrade.js" });
+    expect(pkg.exports["./upgrade-cli"]).toEqual({ types: "./dist/upgrade-cli.d.ts", default: "./dist/upgrade-cli.js" });
+  });
+});
+
+describe("schedulePlan removeAfter", () => {
+  test("linux: daemon-reload after the files are gone; darwin and windows: nothing", () => {
+    expect(schedulePlan({ platform: "linux", command: ["/opt/bun", "/x/u.js"] }).removeAfter).toEqual([["systemctl", "--user", "daemon-reload"]]);
+    expect(schedulePlan({ platform: "darwin", command: ["/opt/bun", "/x/u.js"], home: "/Users/t" }).removeAfter).toEqual([]);
+    expect(schedulePlan({ platform: "win32", command: ["C:/x/bun.exe"] }).removeAfter).toEqual([]);
+  });
+});
+
 describe("isTime", () => {
   test("accepts HH:MM only", () => {
     for (const t of ["00:00", "04:00", "23:59"]) expect(isTime(t)).toBe(true);
@@ -401,13 +495,128 @@ describe("cli", () => {
     expect(c.code).toBe(0);
     expect(c.err).toContain("could not check linger");
   });
-  test("--remove calls no loginctl and writes no files", async () => {
+  const unitDir = (home: string): string => join(home, ".config/systemd/user");
+  const SVC = "getty-bun-upgrade.service";
+  const TMR = "getty-bun-upgrade.timer";
+  const installLinux = async (opts: CliOptions): Promise<void> => {
+    await capture(() => cli(["--schedule"], runner().run, opts));
+  };
+  test("linux --schedule then --remove: disable, files deleted, daemon-reload, in that order; no loginctl", async () => {
+    const { home, opts } = setup();
+    await installLinux(opts);
+    expect(existsSync(join(unitDir(home), SVC))).toBe(true);
+    const r = runner();
+    const seenAtReload: boolean[] = [];
+    const run: Runner = async (cmd, args) => {
+      if (args.join(" ") === "--user daemon-reload") seenAtReload.push(existsSync(join(unitDir(home), SVC)) || existsSync(join(unitDir(home), TMR)));
+      return r.run(cmd, args);
+    };
+    const c = await capture(() => cli(["--remove"], run, opts));
+    expect(c.code).toBe(0);
+    expect(c.out).toBe("upgrade: schedule removed\n");
+    expect(r.calls).toEqual(["systemctl --user disable --now getty-bun-upgrade.timer", "systemctl --user daemon-reload"]);
+    expect(seenAtReload).toEqual([false]);
+    expect(existsSync(join(unitDir(home), SVC))).toBe(false);
+    expect(existsSync(join(unitDir(home), TMR))).toBe(false);
+  });
+  test("linux --remove with a failing disable exits 1, keeps the files, runs no daemon-reload", async () => {
+    const { home, opts } = setup();
+    await installLinux(opts);
+    const r = runner({ "systemctl --user disable --now getty-bun-upgrade.timer": { code: 1, out: "boom" } });
+    const c = await capture(() => cli(["--remove"], r.run, opts));
+    expect(c.code).toBe(1);
+    expect(c.err).toContain("upgrade:");
+    expect(existsSync(join(unitDir(home), SVC))).toBe(true);
+    expect(existsSync(join(unitDir(home), TMR))).toBe(true);
+    expect(r.calls).toEqual(["systemctl --user disable --now getty-bun-upgrade.timer"]);
+    expect(c.out).not.toContain("schedule removed");
+  });
+  test("linux --remove with a failing daemon-reload exits 1 after the files are gone", async () => {
+    const { home, opts } = setup();
+    await installLinux(opts);
+    const r = runner({ "systemctl --user daemon-reload": { code: 1, out: "no bus" } });
+    const c = await capture(() => cli(["--remove"], r.run, opts));
+    expect(c.code).toBe(1);
+    expect(existsSync(join(unitDir(home), SVC))).toBe(false);
+    expect(c.out).not.toContain("schedule removed");
+  });
+  test("linux --remove with nothing installed says so, calls nothing, exits 0", async () => {
     const { home, opts } = setup();
     const r = runner();
     const c = await capture(() => cli(["--remove"], r.run, opts));
     expect(c.code).toBe(0);
-    expect(r.calls).toEqual(["systemctl --user disable --now getty-bun-upgrade.timer"]);
+    expect(c.out).toBe("upgrade: no schedule to remove\n");
+    expect(r.calls).toEqual([]);
     expect(existsSync(join(home, ".config"))).toBe(false);
+  });
+  test("linux --remove with only the timer present still removes it", async () => {
+    const { home, opts } = setup();
+    await installLinux(opts);
+    rmSync(join(unitDir(home), SVC));
+    const r = runner();
+    const c = await capture(() => cli(["--remove"], r.run, opts));
+    expect(c.code).toBe(0);
+    expect(r.calls).toEqual(["systemctl --user disable --now getty-bun-upgrade.timer", "systemctl --user daemon-reload"]);
+    expect(existsSync(join(unitDir(home), TMR))).toBe(false);
+  });
+  test("darwin --remove: unload -w, then the plist is gone; nothing after", async () => {
+    const { home, opts } = setup();
+    const abs = `${home}/Library/LaunchAgents/com.getty.getty-bun-upgrade.plist`;
+    await capture(() => cli(["--schedule"], runner().run, { ...opts, platform: "darwin" }));
+    expect(existsSync(abs)).toBe(true);
+    const r = runner();
+    const c = await capture(() => cli(["--remove"], r.run, { ...opts, platform: "darwin" }));
+    expect(c.code).toBe(0);
+    expect(c.out).toBe("upgrade: schedule removed\n");
+    expect(r.calls).toEqual([`launchctl unload -w ${abs}`]);
+    expect(existsSync(abs)).toBe(false);
+  });
+  test("darwin --remove with a failing unload exits 1 and keeps the plist", async () => {
+    const { home, opts } = setup();
+    const abs = `${home}/Library/LaunchAgents/com.getty.getty-bun-upgrade.plist`;
+    await capture(() => cli(["--schedule"], runner().run, { ...opts, platform: "darwin" }));
+    const r = runner({ [`launchctl unload -w ${abs}`]: { code: 1, out: "boom" } });
+    const c = await capture(() => cli(["--remove"], r.run, { ...opts, platform: "darwin" }));
+    expect(c.code).toBe(1);
+    expect(existsSync(abs)).toBe(true);
+  });
+  test("darwin --remove with nothing installed says so and calls nothing", async () => {
+    const { opts } = setup();
+    const r = runner();
+    const c = await capture(() => cli(["--remove"], r.run, { ...opts, platform: "darwin" }));
+    expect(c.code).toBe(0);
+    expect(c.out).toBe("upgrade: no schedule to remove\n");
+    expect(r.calls).toEqual([]);
+  });
+  test("win32 --remove has no files and still runs schtasks /Delete", async () => {
+    const { home, opts } = setup();
+    const r = runner();
+    const c = await capture(() => cli(["--remove"], r.run, { ...opts, platform: "win32" }));
+    expect(c.code).toBe(0);
+    expect(c.out).toBe("upgrade: schedule removed\n");
+    expect(r.calls).toEqual(["schtasks /Delete /F /TN getty-bun-upgrade"]);
+    expect(existsSync(join(home, ".config"))).toBe(false);
+  });
+  const CACHE_PATH = "/opt/bin:/home/someone/.claude/plugins/cache/mk/skilletor/old111/bin:/usr/bin:/home/someone/.claude/plugins/cache/mk/skilletor/new222/bin";
+  test("linux --schedule bakes PATH without the plugin cache entries into the unit", async () => {
+    const { home, opts } = setup();
+    await capture(() => cli(["--schedule"], runner().run, { ...opts, env: { ...opts.env, PATH: CACHE_PATH } }));
+    const svc = readFileSync(join(unitDir(home), SVC), "utf8");
+    expect(svc).toContain('Environment="PATH=/opt/bin:/usr/bin"');
+    expect(svc).not.toContain("plugins/cache");
+  });
+  test("linux --schedule drops the CLAUDE_CONFIG_DIR cache too", async () => {
+    const { home, opts } = setup();
+    const path = "/opt/bin:/srv/cfg/plugins/cache/mk/p/h/bin:/usr/bin";
+    await capture(() => cli(["--schedule"], runner().run, { ...opts, env: { ...opts.env, PATH: path, CLAUDE_CONFIG_DIR: "/srv/cfg" } }));
+    expect(readFileSync(join(unitDir(home), SVC), "utf8")).toContain('Environment="PATH=/opt/bin:/usr/bin"');
+  });
+  test("darwin --schedule bakes PATH without the plugin cache entries into the plist", async () => {
+    const { home, opts } = setup();
+    await capture(() => cli(["--schedule"], runner().run, { ...opts, platform: "darwin", env: { ...opts.env, PATH: CACHE_PATH } }));
+    const plist = readFileSync(`${home}/Library/LaunchAgents/com.getty.getty-bun-upgrade.plist`, "utf8");
+    expect(plist).toContain("<key>PATH</key><string>/opt/bin:/usr/bin</string>");
+    expect(plist).not.toContain("plugins/cache");
   });
   test("an empty --schedule= exits 2 and runs nothing", async () => {
     const { opts } = setup();

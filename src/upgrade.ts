@@ -60,10 +60,13 @@ export function parsePluginList(json: string): PluginEntry[] {
   return v.filter((e): e is PluginEntry => typeof e?.id === "string");
 }
 
+/** A plugin built into Claude Code: no marketplace, no version, nothing to update or report. */
+export const isBuiltin = (id: string): boolean => id.endsWith("@builtin");
+
 /** The plugins worth updating: enabled ones, user scope, each id once; built-in ones have no marketplace. */
 export function pluginsToUpdate(list: PluginEntry[]): string[] {
   const ids = list
-    .filter((e) => e.enabled !== false && (e.scope ?? "user") === "user" && !e.id.endsWith("@builtin"))
+    .filter((e) => e.enabled !== false && (e.scope ?? "user") === "user" && !isBuiltin(e.id))
     .map((e) => e.id);
   return [...new Set(ids)];
 }
@@ -143,13 +146,13 @@ export async function runUpgrade(opts: UpgradeOptions): Promise<UpgradeReport> {
       const listed = await run("claude", ["plugin", "list", "--json"]);
       const entries = listed.code === 0 ? parsePluginList(listed.out) : [];
       if (listed.code !== 0) add("plugin list", "failed", lastLine(listed.out));
-      for (const e of entries) versionsBefore[e.id] = e.version ?? "unknown";
+      for (const e of entries) if (!isBuiltin(e.id)) versionsBefore[e.id] = e.version ?? "unknown";
       for (const id of pluginsToUpdate(entries)) {
         const r = await run("claude", ["plugin", "update", id, "--scope", "user"]);
         add(`plugin update ${id}`, r.code === 0 ? "ok" : "failed", lastLine(r.out));
       }
       const after = await run("claude", ["plugin", "list", "--json"]);
-      for (const e of parsePluginList(after.out)) versionsAfter[e.id] = e.version ?? "unknown";
+      for (const e of parsePluginList(after.out)) if (!isBuiltin(e.id)) versionsAfter[e.id] = e.version ?? "unknown";
     }
     versionsAfter.claude = await versionOf(run, "claude");
   }
@@ -213,6 +216,8 @@ export interface SchedulePlan {
   commands: string[][];
   /** Commands that remove it again. */
   remove: string[][];
+  /** Commands run after `remove` and after the files are deleted. */
+  removeAfter?: string[][];
 }
 
 export interface ScheduleOptions {
@@ -263,6 +268,7 @@ export function schedulePlan(o: ScheduleOptions): SchedulePlan {
       reset: [],
       commands: [["schtasks", "/Create", "/F", "/SC", "DAILY", "/ST", time, "/TN", name, "/TR", tr]],
       remove: [["schtasks", "/Delete", "/F", "/TN", name]],
+      removeAfter: [],
     };
   }
   if (o.platform === "darwin") {
@@ -291,6 +297,7 @@ ${args}
       reset: [["launchctl", "unload", abs]],
       commands: [["launchctl", "load", "-w", abs]],
       remove: [["launchctl", "unload", "-w", abs]],
+      removeAfter: [],
     };
   }
   // ExecStart expands $VAR in its arguments, not in the program path; Environment= expands none
@@ -321,7 +328,28 @@ WantedBy=timers.target
     reset: [],
     commands: [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", `${name}.timer`]],
     remove: [["systemctl", "--user", "disable", "--now", `${name}.timer`]],
+    removeAfter: [["systemctl", "--user", "daemon-reload"]],
   };
+}
+
+/**
+ * The PATH a schedule bakes in, without Claude Code's plugin cache: inside a session PATH holds
+ * the `bin/` of each plugin's versioned cache dir, and an old one stays on disk after an update,
+ * so a baked-in entry would keep running that old version. Every other entry stays, in order.
+ */
+export function pathForSchedule(path: string, env: { CLAUDE_CONFIG_DIR?: string | undefined }, platform: Platform): string {
+  const sep = platform === "win32" ? ";" : ":";
+  const norm = (p: string): string => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const config = env.CLAUDE_CONFIG_DIR ? `${norm(env.CLAUDE_CONFIG_DIR)}/plugins/cache` : undefined;
+  const cached = (entry: string): boolean => {
+    const e = norm(entry);
+    if (e.includes("/.claude/plugins/cache/") || e.endsWith("/.claude/plugins/cache")) return true;
+    return config !== undefined && (e === config || e.startsWith(`${config}/`));
+  };
+  return path
+    .split(sep)
+    .filter((e) => !cached(e))
+    .join(sep);
 }
 
 export interface ScheduledCommand {

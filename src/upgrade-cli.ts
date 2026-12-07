@@ -1,10 +1,10 @@
 // Entry for the daily upgrade: bundle it with `bun build` or run it with `getty-bun run`.
 //   upgrade-cli.js [--no-plugins] [--schedule[=HH:MM]] [--remove]
 // Exit 0 when every step passed, 1 when a step failed or a tool is missing, 2 on bad usage.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
-import { formatReport, isTime, runUpgrade, schedulePlan, scheduledCommand } from "./upgrade.js";
+import { formatReport, isTime, pathForSchedule, runUpgrade, schedulePlan, scheduledCommand } from "./upgrade.js";
 import type { Platform, Runner } from "./upgrade.js";
 
 export const bunRunner: Runner = async (cmd, args) => {
@@ -69,7 +69,7 @@ export async function cli(argv: string[], run: Runner = bunRunner, opts: CliOpti
     const command = chosen ? chosen.command.concat(argv.includes("--no-plugins") ? ["--no-plugins"] : []) : [];
     let plan: ReturnType<typeof schedulePlan>;
     try {
-      plan = schedulePlan({ platform, command, home, ...(env.PATH !== undefined ? { path: env.PATH } : {}), ...(time ? { time } : {}) });
+      plan = schedulePlan({ platform, command, home, ...(env.PATH !== undefined ? { path: pathForSchedule(env.PATH, env, platform) } : {}), ...(time ? { time } : {}) });
     } catch (e) {
       // the time is checked above, so what is left is the environment (a /TR too long)
       process.stderr.write(`upgrade: ${e instanceof Error ? e.message : String(e)}\n`);
@@ -78,23 +78,40 @@ export async function cli(argv: string[], run: Runner = bunRunner, opts: CliOpti
     if (chosen?.via === "bun") {
       process.stderr.write(`upgrade: no getty-bun starter above ${command[1]}; the schedule pins this Bun (${command[0]}), a Bun bump or gc leaves it behind\n`);
     }
-    if (!remove) {
-      for (const f of plan.files) {
-        const path = join(home, f.path);
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, f.content);
+    const runAll = async (cmds: string[][]): Promise<boolean> => {
+      for (const c of cmds) {
+        const r = await run(c[0], c.slice(1));
+        if (r.code !== 0) {
+          process.stderr.write(`upgrade: ${c.join(" ")} failed: ${r.out.trim()}\n`);
+          return false;
+        }
       }
-      for (const c of plan.reset ?? []) await run(c[0], c.slice(1));
-    }
-    for (const c of remove ? plan.remove : plan.commands) {
-      const r = await run(c[0], c.slice(1));
-      if (r.code !== 0) {
-        process.stderr.write(`upgrade: ${c.join(" ")} failed: ${r.out.trim()}\n`);
-        return 1;
+      return true;
+    };
+    if (remove) {
+      // the real file system, not opts.exists: that one stands in for the starter lookup
+      const files = plan.files.map((f) => join(home, f.path));
+      // without the files the unit is gone: systemctl would fail on a second --remove
+      if (files.length > 0 && !files.some((f) => existsSync(f))) {
+        process.stdout.write("upgrade: no schedule to remove\n");
+        return 0;
       }
+      // a failure keeps the files, so a retry finds the schedule again
+      if (!(await runAll(plan.remove))) return 1;
+      for (const f of files) rmSync(f, { force: true });
+      if (!(await runAll(plan.removeAfter ?? []))) return 1;
+      process.stdout.write("upgrade: schedule removed\n");
+      return 0;
     }
-    if (!remove && platform === "linux") await lingerHint(run, env);
-    process.stdout.write(remove ? "upgrade: schedule removed\n" : "upgrade: schedule installed\n");
+    for (const f of plan.files) {
+      const path = join(home, f.path);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, f.content);
+    }
+    for (const c of plan.reset ?? []) await run(c[0], c.slice(1));
+    if (!(await runAll(plan.commands))) return 1;
+    if (platform === "linux") await lingerHint(run, env);
+    process.stdout.write("upgrade: schedule installed\n");
     return 0;
   }
 

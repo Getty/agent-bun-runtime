@@ -1,8 +1,17 @@
 # agent-bun-runtime: the daily upgrade
 
 `src/upgrade-cli.ts` keeps a user's Claude Code, its plugins and skilletor current through
-their own CLIs, once a day. It is not part of the package's exports yet and has no
-starter command; how it reaches a user is still open.
+their own CLIs, once a day. The package exports it in two parts: `./upgrade` is the core
+(`runUpgrade`, `formatReport`, `schedulePlan`, `scheduledCommand`, `pathForSchedule`), and
+`./upgrade-cli` is the command line (`cli`, `bunRunner`). A plugin bundles them from
+`@getty/agent-bun-runtime` and runs the bundle through its getty-bun starter; there is no
+starter command of its own. The plugin's entry calls `cli` itself, since importing
+`./upgrade-cli` runs nothing:
+
+```ts
+import { cli } from "@getty/agent-bun-runtime/upgrade-cli";
+process.exit(await cli(process.argv.slice(2)));
+```
 
 ## What a run does
 
@@ -22,8 +31,8 @@ Without `--schedule` or `--remove` it runs these steps, in order:
 
 A missing `claude` fails the run and reports the plugin step as skipped. `--no-plugins`
 leaves out the marketplace and plugin steps. A run prints a timestamp line, then one line
-per step on stdout, one line per changed version and `upgrade: ok`,
-`upgrade: ok with warnings` or `upgrade: FAILED`. Exit 0 when no step failed, 1 when one
+per step on stdout, one line per changed version (built-in plugins have none) and
+`upgrade: ok`, `upgrade: ok with warnings` or `upgrade: FAILED`. Exit 0 when no step failed, 1 when one
 did, 2 on bad usage.
 
 The same text goes to `$GETTY_HOME/logs/upgrade.log` (default `~/.getty/logs/upgrade.log`).
@@ -32,7 +41,9 @@ The log keeps only its last 256 KiB.
 ## The schedule
 
 `--schedule[=HH:MM]` installs a daily run at that local time (default 04:00); `--remove`
-takes it away again. Per OS:
+takes it away again: it stops the schedule, deletes the files below and, on Linux, runs
+`systemctl --user daemon-reload`. On Linux and macOS, when none of the files is there,
+`--remove` says `upgrade: no schedule to remove` and does nothing. Per OS:
 
 | OS | Scheduler | Files |
 |---|---|---|
@@ -45,7 +56,11 @@ What to know about it:
 - **PATH.** systemd and launchd start the run with a minimal PATH that usually lacks
   `claude` (the native installer puts it in `~/.local/bin`). `--schedule` writes the PATH
   of the shell that runs it into the unit (`Environment=`) or the plist
-  (`EnvironmentVariables`). Run `--schedule` again after `claude` or `skilletor` moved.
+  (`EnvironmentVariables`), without the entries below a `.claude/plugins/cache/` (or
+  `$CLAUDE_CONFIG_DIR/plugins/cache/`) directory: inside a Claude session PATH holds the
+  `bin/` of each plugin's versioned cache directory, and an old one stays on disk after a
+  plugin update. The run then finds skilletor through the installed skilletor plugin.
+  Run `--schedule` again after `claude` or `skilletor` moved.
   A Windows task cannot carry a PATH this way: it most likely gets the PATH stored for
   the user and the system, not the PATH of the installing shell, so a directory added
   only in a shell session or profile is missing there (not checked on Windows).

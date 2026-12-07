@@ -31,6 +31,14 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
+    },
+    "./upgrade": {
+      "types": "./dist/upgrade.d.ts",
+      "default": "./dist/upgrade.js"
+    },
+    "./upgrade-cli": {
+      "types": "./dist/upgrade-cli.d.ts",
+      "default": "./dist/upgrade-cli.js"
     }
   },
   "files": [
