@@ -2,6 +2,27 @@ Revision history for agent-bun-runtime
 
 {{$NEXT}}
 
+0.3.2     2026-12-07 21:21:08Z
+  - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports
+    ./upgrade and ./upgrade-cli; the starters do not change, consumers need
+    not re-render. The shipped docs and skills describe 0.3.2: skilletor "ref"
+    v0.3.2, the SDK pin 0.3.2.
+  - The daily upgrade: claude auth status (a lapsed login or one expiring
+    within 5 days is a warning), claude update, marketplace and user-plugin
+    updates, then skilletor sync --scope user. Built-in plugins get no
+    version line. The log in $GETTY_HOME/logs keeps its last 256 KiB. The
+    package exports ./upgrade (core) and ./upgrade-cli (cli, bunRunner) for
+    plugins to bundle. See docs/upgrade.md.
+  - upgrade-cli.js --schedule[=HH:MM] installs a systemd user timer, a
+    launchd agent or a schtasks task, with the installing shell's PATH baked
+    in on Linux and macOS, minus Claude Code's plugin-cache bin dirs (also
+    under CLAUDE_CONFIG_DIR), so skilletor comes from the installed plugin.
+    It runs through the plugin's getty-bun starter when one lies above the
+    CLI, hints loginctl enable-linger on Linux and refuses a schtasks /TR over
+    261 characters. --remove deletes the unit, timer or plist (Linux then
+    runs daemon-reload); with nothing installed it says so and exits 0.
+    Windows and macOS are not checked.
+
 0.3.1     2026-12-06 15:41:55Z
   - Release 0.3.1, npm tag latest. Only the POSIX starter getty-bun.sh
     changes; the SDK is that of 0.3.0. Consumers re-render their starters from

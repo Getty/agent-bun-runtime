@@ -1,6 +1,6 @@
 {
   "name": "@getty/agent-bun-runtime",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Shared APIs for Getty agent plugins running on the getty-bun runtime",
   "license": "Artistic-2.0",
   "type": "module",
@@ -31,6 +31,14 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
+    },
+    "./upgrade": {
+      "types": "./dist/upgrade.d.ts",
+      "default": "./dist/upgrade.js"
+    },
+    "./upgrade-cli": {
+      "types": "./dist/upgrade-cli.d.ts",
+      "default": "./dist/upgrade-cli.js"
     }
   },
   "files": [
