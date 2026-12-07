@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { appendCapped, cli } from "../src/upgrade-cli.js";
 import type { CliOptions } from "../src/upgrade-cli.js";
 import { authStatus, formatReport, isBuiltin, isTime, parsePluginList, pathForSchedule, pluginsToUpdate, runUpgrade, schedulePlan, scheduledCommand } from "../src/upgrade.js";
@@ -384,7 +384,7 @@ describe("scheduledCommand", () => {
     const seen: string[] = [];
     const r = scheduledCommand({ platform: "linux", execPath: "/opt/bun", script: "dist/upgrade.js", exists: (p) => (seen.push(p), false) });
     expect(seen.every((f) => f.startsWith("/"))).toBe(true);
-    expect(r.command[1]).toBe(join(process.cwd(), "dist/upgrade.js"));
+    expect(r.command[1]).toBe(posix.resolve("dist/upgrade.js"));
   });
   test("no starter found falls back to this Bun and the script", () => {
     const r = scheduledCommand({ platform: "linux", execPath: "/opt/bun", script: "/x/plug/dist/upgrade.js", exists: () => false });
