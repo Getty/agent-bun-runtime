@@ -1,7 +1,29 @@
 // The daily upgrade core: only CLI calls, a missing tool or a failed step fails the run.
-import { describe, expect, test } from "bun:test";
-import { formatReport, parsePluginList, pluginsToUpdate, runUpgrade, schedulePlan } from "../src/upgrade.js";
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { appendCapped, cli } from "../src/upgrade-cli.js";
+import type { CliOptions } from "../src/upgrade-cli.js";
+import { authStatus, formatReport, isTime, parsePluginList, pluginsToUpdate, runUpgrade, schedulePlan, scheduledCommand } from "../src/upgrade.js";
 import type { Runner } from "../src/upgrade.js";
+
+// Every temp dir of this file; removed in afterEach, never the real home.
+const temps: string[] = [];
+const tmp = (): string => {
+  const d = mkdtempSync(join(tmpdir(), "abr-upgrade-test-"));
+  temps.push(d);
+  return d;
+};
+afterEach(() => {
+  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+// Real shapes of `claude auth status --json` (Claude Code 2.1.337).
+const LOGGED_IN = '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","loginExpiresAt":"2030-01-15T12:00:00.000Z","email":"someone@example.com","orgName":"Example Org"}';
+const LOGGED_OUT = '{"loggedIn":false,"authMethod":"none","loginExpiresAt":null}';
+const FAR = '{"loggedIn":true,"authMethod":"claude.ai","loginExpiresAt":"2099-01-01T00:00:00.000Z"}';
+const NOW = new Date("2026-12-01T00:00:00Z");
 
 const listJson = (v: string): string =>
   JSON.stringify([
@@ -19,6 +41,7 @@ function fake(opts: { missing?: string[]; fail?: string[]; versions?: Record<str
     if (opts.missing?.includes(cmd)) return { code: 127, out: `${cmd}: not found` };
     if (opts.fail?.includes(line)) return { code: 1, out: "boom\nlast words" };
     if (args[0] === "--version") return { code: 0, out: `${cmd} ${state.v}` };
+    if (line === "claude auth status --json") return { code: 0, out: FAR };
     if (line === "claude plugin list --json") return { code: 0, out: listJson(state.v) };
     if (line.startsWith("claude plugin update")) state.v = "2";
     return { code: 0, out: "done" };
@@ -34,7 +57,7 @@ describe("runUpgrade", () => {
     expect(f.calls).toContain("claude update");
     expect(f.calls).toContain("claude plugin marketplace update");
     expect(f.calls.filter((c) => c.startsWith("claude plugin update"))).toEqual(["claude plugin update ruler@getty --scope user"]);
-    expect(f.calls).toContain("skilletor sync");
+    expect(f.calls).toContain("skilletor sync --scope user");
   });
 
   test("a missing skilletor fails the run with the fix in the message", async () => {
@@ -53,8 +76,8 @@ describe("runUpgrade", () => {
     const f = fake({ fail: ["claude update"] });
     const r = await runUpgrade({ run: f.run });
     expect(r.ok).toBe(false);
-    expect(f.calls).toContain("skilletor sync");
-    expect(r.steps[0]).toMatchObject({ name: "claude update", status: "failed", detail: "last words" });
+    expect(f.calls).toContain("skilletor sync --scope user");
+    expect(r.steps.find((x) => x.name === "claude update")).toMatchObject({ status: "failed", detail: "last words" });
   });
 
   test("--no-plugins skips the plugin calls but still syncs", async () => {
@@ -62,7 +85,7 @@ describe("runUpgrade", () => {
     const r = await runUpgrade({ run: f.run, noPlugins: true });
     expect(r.ok).toBe(true);
     expect(f.calls.some((c) => c.startsWith("claude plugin"))).toBe(false);
-    expect(f.calls).toContain("skilletor sync");
+    expect(f.calls).toContain("skilletor sync --scope user");
   });
 
   test("an untrusted source is a warning, not a silent ok, and does not fail the run", async () => {
@@ -95,14 +118,14 @@ describe("runUpgrade", () => {
     };
     const win = await runUpgrade({ run, noPlugins: true, platform: "win32" });
     expect(win.ok).toBe(true);
-    expect(calls.some((c) => c.startsWith("powershell.exe") && c.includes("C:/p/skilletor/1/bootstrap/getty-bun.ps1 run dist/skilletor.js sync"))).toBe(true);
+    expect(calls.some((c) => c.startsWith("powershell.exe") && c.includes("C:/p/skilletor/1/bootstrap/getty-bun.ps1 run dist/skilletor.js sync --scope user"))).toBe(true);
     calls.length = 0;
     await runUpgrade({ run, noPlugins: true, platform: "linux" });
-    expect(calls).toContain("sh C:/p/skilletor/1/bootstrap/getty-bun.sh run dist/skilletor.js sync");
+    expect(calls).toContain("sh C:/p/skilletor/1/bootstrap/getty-bun.sh run dist/skilletor.js sync --scope user");
   });
 
   test("the report names changed versions", async () => {
-    const text = formatReport(await runUpgrade({ run: fake().run }));
+    const text = formatReport(await runUpgrade({ run: fake().run, now: NOW }));
     expect(text).toContain("changed ruler@getty: 1 -> 2");
     expect(text.endsWith("upgrade: ok")).toBe(true);
   });
@@ -125,7 +148,7 @@ describe("schedulePlan", () => {
   test("linux: a systemd user service and timer", () => {
     const p = schedulePlan({ platform: "linux", command: ["/opt/bun", "/x/my upgrade.js"] });
     expect(p.files.map((f) => f.path)).toEqual([".config/systemd/user/getty-bun-upgrade.service", ".config/systemd/user/getty-bun-upgrade.timer"]);
-    expect(p.files[0].content).toContain("ExecStart=/opt/bun '/x/my upgrade.js'");
+    expect(p.files[0].content).toContain("ExecStart=/opt/bun \"/x/my upgrade.js\"");
     expect(p.files[1].content).toContain("OnCalendar=*-*-* 04:00:00");
   });
   test("macos: a launchd agent with hour and minute", () => {
@@ -135,5 +158,322 @@ describe("schedulePlan", () => {
   });
   test("a bad time is an error", () => {
     expect(() => schedulePlan({ platform: "linux", command, time: "25:00" })).toThrow(/HH:MM/);
+  });
+});
+
+describe("claude auth step", () => {
+  test("logged in with a distant expiry is ok and names the day", () => {
+    expect(authStatus(LOGGED_IN, NOW)).toEqual({ status: "ok", detail: "logged in until 2030-01-15" });
+  });
+  test("an expiry within days warns with the day and the login command", () => {
+    const r = authStatus(LOGGED_IN, new Date("2030-01-12T12:00:00Z"));
+    expect(r.status).toBe("warn");
+    expect(r.detail).toContain("login expires 2030-01-15");
+    expect(r.detail).toContain("claude auth login");
+  });
+  test("an expiry in the past warns login expired", () => {
+    const r = authStatus(LOGGED_IN, new Date("2030-01-16T00:00:00Z"));
+    expect(r.status).toBe("warn");
+    expect(r.detail).toContain("login expired 2030-01-15");
+  });
+  test("logged out returned with exit 1 is a warning and the run stays ok", async () => {
+    const base = fake().run;
+    const run: Runner = async (cmd, args) => (args.join(" ") === "auth status --json" ? { code: 1, out: LOGGED_OUT } : base(cmd, args));
+    const r = await runUpgrade({ run, now: NOW });
+    expect(r.steps.find((x) => x.name === "claude auth")).toMatchObject({ status: "warn" });
+    expect(r.steps.find((x) => x.name === "claude auth")?.detail).toContain("not logged in");
+    expect(r.ok).toBe(true);
+  });
+  test("an api key login without expiry is ok", () => {
+    const r = authStatus('{"loggedIn":true,"authMethod":"api_key","loginExpiresAt":null}', NOW);
+    expect(r.status).toBe("ok");
+    expect(r.detail).toContain("no expiry");
+  });
+  test("unreadable forms warn and never fail the run", async () => {
+    for (const out of ["Logged in as someone", "{}", "{not json}", "claude: not found"]) {
+      const r = authStatus(out, NOW);
+      expect(r.status).toBe("warn");
+      expect(r.detail).toContain("could not read claude auth status");
+    }
+    const base = fake().run;
+    const run: Runner = async (cmd, args) => (args.join(" ") === "auth status --json" ? { code: 127, out: "claude: not found" } : base(cmd, args));
+    const r = await runUpgrade({ run, now: NOW });
+    expect(r.steps.find((x) => x.name === "claude auth")?.status).toBe("warn");
+    expect(r.ok).toBe(true);
+  });
+  test("the detail never carries the email or the organization", () => {
+    for (const now of [NOW, new Date("2030-01-12T12:00:00Z"), new Date("2030-01-16T00:00:00Z")]) {
+      const d = authStatus(LOGGED_IN, now).detail;
+      expect(d).not.toContain("someone@example.com");
+      expect(d).not.toContain("Example Org");
+    }
+    expect(authStatus(`{"email":"someone@example.com","orgName":"Example Org"}`, NOW).detail).not.toContain("someone@example.com");
+  });
+  test("stderr noise before the JSON is tolerated", () => {
+    expect(authStatus(`warning: something odd\n${LOGGED_IN}\n`, NOW)).toEqual({ status: "ok", detail: "logged in until 2030-01-15" });
+  });
+  test("it runs before claude update", async () => {
+    const f = fake();
+    await runUpgrade({ run: f.run, now: NOW });
+    expect(f.calls.indexOf("claude auth status --json")).toBeGreaterThanOrEqual(0);
+    expect(f.calls.indexOf("claude auth status --json")).toBeLessThan(f.calls.indexOf("claude update"));
+  });
+});
+
+describe("schedulePlan quoting and environment", () => {
+  test("linux: PATH goes into Environment= with % doubled and the value quoted", () => {
+    const p = schedulePlan({ platform: "linux", command: ["/opt/bun", "/x/u.js"], path: "/opt/my tools/100%:/usr/bin" });
+    expect(p.files[0].content).toContain('Environment="PATH=/opt/my tools/100%%:/usr/bin"\n');
+  });
+  test("linux: no path, no Environment line", () => {
+    const p = schedulePlan({ platform: "linux", command: ["/opt/bun", "/x/u.js"] });
+    expect(p.files[0].content).not.toContain("Environment=");
+  });
+  test("linux: ExecStart doubles $ and %, escapes quote and backslash", () => {
+    const p = schedulePlan({ platform: "linux", command: ["/opt/bun", "a$b", "50%", 'q"x', "b\\s"] });
+    expect(p.files[0].content).toContain('ExecStart=/opt/bun "a$$b" "50%%" "q\\"x" "b\\\\s"\n');
+  });
+  test("linux: the program path gets %% but not $$, arguments get both", () => {
+    const p = schedulePlan({ platform: "linux", command: ["/opt/100%/b$n", "a$b", "5%"] });
+    expect(p.files[0].content).toContain('ExecStart="/opt/100%%/b$n" "a$$b" "5%%"\n');
+  });
+  test("macos: PATH lands in EnvironmentVariables, XML-escaped", () => {
+    const p = schedulePlan({ platform: "darwin", command: ["/opt/bun", "/x/u.js"], home: "/Users/t", path: "/a&b:<c>:/d" });
+    expect(p.files[0].content).toContain("<key>EnvironmentVariables</key><dict><key>PATH</key><string>/a&amp;b:&lt;c&gt;:/d</string></dict>");
+  });
+  test("macos: commands use the absolute plist path, reset unloads it, remove is unload -w", () => {
+    const p = schedulePlan({ platform: "darwin", command: ["/opt/bun", "/x/u.js"], home: "/Users/t" });
+    const abs = "/Users/t/Library/LaunchAgents/com.getty.getty-bun-upgrade.plist";
+    expect(p.reset).toEqual([["launchctl", "unload", abs]]);
+    expect(p.commands).toEqual([["launchctl", "load", "-w", abs]]);
+    expect(p.remove).toEqual([["launchctl", "unload", "-w", abs]]);
+    expect(JSON.stringify(p)).not.toContain("~");
+  });
+  test("windows: a /TR over 261 characters throws, exactly 261 does not", () => {
+    expect(() => schedulePlan({ platform: "win32", command: ["a".repeat(262)] })).toThrow("261");
+    const p = schedulePlan({ platform: "win32", command: ["a".repeat(261)] });
+    expect(p.commands[0].at(-1)?.length).toBe(261);
+  });
+});
+
+describe("isTime", () => {
+  test("accepts HH:MM only", () => {
+    for (const t of ["00:00", "04:00", "23:59"]) expect(isTime(t)).toBe(true);
+    for (const t of ["", "24:00", "25:00", "4:00", "04:60", "04:00:00"]) expect(isTime(t)).toBe(false);
+  });
+});
+
+describe("scheduledCommand", () => {
+  test("posix: the nearest starter above the script, entry relative to it", () => {
+    const r = scheduledCommand({ platform: "linux", execPath: "/opt/bun", script: "/x/plug/dist/upgrade.js", exists: (p) => p === "/x/plug/bootstrap/getty-bun.sh" });
+    expect(r).toEqual({ command: ["/bin/sh", "/x/plug/bootstrap/getty-bun.sh", "run", "dist/upgrade.js"], via: "starter" });
+  });
+  test("windows: a backslash script path runs through powershell and the ps1 starter", () => {
+    const r = scheduledCommand({ platform: "win32", execPath: "C:\\b\\bun.exe", script: "C:\\x\\plug\\dist\\upgrade.js", exists: (p) => p === "C:\\x\\plug\\bootstrap\\getty-bun.ps1" });
+    expect(r.via).toBe("starter");
+    expect(r.command).toEqual(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "C:\\x\\plug\\bootstrap\\getty-bun.ps1", "run", "dist/upgrade.js"]);
+  });
+  test("windows: the /TR of a starter path with a space is quoted exactly", () => {
+    const r = scheduledCommand({ platform: "win32", execPath: "C:\\b\\bun.exe", script: "C:\\Users\\A B\\p\\dist\\upgrade.js", exists: (p) => p === "C:\\Users\\A B\\p\\bootstrap\\getty-bun.ps1" });
+    const p = schedulePlan({ platform: "win32", command: r.command });
+    expect(p.commands[0].at(-1)).toBe('powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\\Users\\A B\\p\\bootstrap\\getty-bun.ps1" run dist/upgrade.js');
+  });
+  test("windows UNC: nothing above the share is probed", () => {
+    const seen: string[] = [];
+    const r = scheduledCommand({ platform: "win32", execPath: "C:\\b\\bun.exe", script: "\\\\srv\\share\\a\\b\\upgrade.js", exists: (p) => (seen.push(p), false) });
+    expect(r.via).toBe("bun");
+    expect(seen.length).toBeGreaterThan(0);
+    for (const f of seen) expect(f.startsWith("\\\\srv\\share\\")).toBe(true);
+    expect(seen.at(-1)).toBe("\\\\srv\\share\\bootstrap\\getty-bun.ps1");
+  });
+  test("posix: a relative script is resolved before the search", () => {
+    const seen: string[] = [];
+    const r = scheduledCommand({ platform: "linux", execPath: "/opt/bun", script: "dist/upgrade.js", exists: (p) => (seen.push(p), false) });
+    expect(seen.every((f) => f.startsWith("/"))).toBe(true);
+    expect(r.command[1]).toBe(join(process.cwd(), "dist/upgrade.js"));
+  });
+  test("no starter found falls back to this Bun and the script", () => {
+    const r = scheduledCommand({ platform: "linux", execPath: "/opt/bun", script: "/x/plug/dist/upgrade.js", exists: () => false });
+    expect(r).toEqual({ command: ["/opt/bun", "/x/plug/dist/upgrade.js"], via: "bun" });
+  });
+});
+
+describe("appendCapped", () => {
+  const line = (n: number): string => `line${String(n).padStart(5, "0")}\n`; // 10 bytes
+  test("under max it only appends", () => {
+    const f = join(tmp(), "log");
+    appendCapped(f, line(1), 100);
+    appendCapped(f, line(2), 100);
+    expect(readFileSync(f, "utf8")).toBe(line(1) + line(2));
+  });
+  test("over max it keeps at most max bytes, from a line start, the newest text", () => {
+    const f = join(tmp(), "log");
+    writeFileSync(f, [1, 2, 3, 4, 5, 6, 7, 8, 9].map(line).join(""));
+    appendCapped(f, line(10), 45);
+    const got = readFileSync(f, "utf8");
+    expect(got.length).toBeLessThanOrEqual(45);
+    expect(got.startsWith("line")).toBe(true);
+    expect(got).toBe([7, 8, 9, 10].map(line).join(""));
+  });
+});
+
+describe("cli", () => {
+  function setup(): { home: string; opts: CliOptions } {
+    const home = tmp();
+    return {
+      home,
+      opts: {
+        platform: "linux",
+        home,
+        env: { GETTY_HOME: join(home, "gh"), USER: "tester", PATH: "/opt/bin:/usr/bin" },
+        execPath: "/opt/bun",
+        script: "/x/plug/dist/upgrade.js",
+        now: NOW,
+        exists: (p) => p === "/x/plug/bootstrap/getty-bun.sh",
+      },
+    };
+  }
+  /** A runner that records calls; `answers` maps a full command line to its result. */
+  function runner(answers: Record<string, { code: number; out: string }> = {}): { run: Runner; calls: string[] } {
+    const calls: string[] = [];
+    const run: Runner = async (cmd, args) => {
+      const line = [cmd, ...args].join(" ");
+      calls.push(line);
+      return answers[line] ?? { code: 0, out: "" };
+    };
+    return { run, calls };
+  }
+  async function capture(fn: () => Promise<number>): Promise<{ code: number; err: string; out: string }> {
+    const ow = process.stdout.write;
+    const ew = process.stderr.write;
+    let out = "";
+    let err = "";
+    process.stdout.write = ((s: string | Uint8Array) => ((out += String(s)), true)) as typeof process.stdout.write;
+    process.stderr.write = ((s: string | Uint8Array) => ((err += String(s)), true)) as typeof process.stderr.write;
+    try {
+      return { code: await fn(), err, out };
+    } finally {
+      process.stdout.write = ow;
+      process.stderr.write = ew;
+    }
+  }
+  const linger = (u: string): string => `loginctl show-user ${u} -p Linger`;
+
+  test("linux --schedule writes both units under the given home with PATH and the starter", async () => {
+    const { home, opts } = setup();
+    const r = runner({ [linger("tester")]: { code: 0, out: "Linger=yes\n" } });
+    const c = await capture(() => cli(["--schedule"], r.run, opts));
+    expect(c.code).toBe(0);
+    const dir = join(home, ".config/systemd/user");
+    const svc = readFileSync(join(dir, "getty-bun-upgrade.service"), "utf8");
+    expect(existsSync(join(dir, "getty-bun-upgrade.timer"))).toBe(true);
+    expect(svc).toContain('Environment="PATH=/opt/bin:/usr/bin"');
+    expect(svc).toContain("ExecStart=/bin/sh /x/plug/bootstrap/getty-bun.sh run dist/upgrade.js");
+    expect(c.err).not.toContain("pins this Bun");
+  });
+  test("linux --schedule runs daemon-reload then enable --now, never enable-linger", async () => {
+    const { opts } = setup();
+    const r = runner({ [linger("tester")]: { code: 0, out: "Linger=no\n" } });
+    await capture(() => cli(["--schedule"], r.run, opts));
+    expect(r.calls.slice(0, 2)).toEqual(["systemctl --user daemon-reload", "systemctl --user enable --now getty-bun-upgrade.timer"]);
+    expect(r.calls.some((x) => x.includes("enable-linger"))).toBe(false);
+  });
+  test("Linger=no prints one hint line with the enable-linger command and exits 0", async () => {
+    const { opts } = setup();
+    const r = runner({ [linger("tester")]: { code: 0, out: "Linger=no\n" } });
+    const c = await capture(() => cli(["--schedule"], r.run, opts));
+    expect(c.code).toBe(0);
+    const lines = c.err.trim().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("loginctl enable-linger tester");
+  });
+  test("Linger=yes prints no linger line", async () => {
+    const { opts } = setup();
+    const r = runner({ [linger("tester")]: { code: 0, out: "Linger=yes\n" } });
+    const c = await capture(() => cli(["--schedule"], r.run, opts));
+    expect(c.code).toBe(0);
+    expect(c.err).not.toContain("linger");
+  });
+  test("a failing loginctl prints could not check linger and still exits 0", async () => {
+    const { opts } = setup();
+    const r = runner({ [linger("tester")]: { code: 1, out: "Failed to connect to bus" } });
+    const c = await capture(() => cli(["--schedule"], r.run, opts));
+    expect(c.code).toBe(0);
+    expect(c.err).toContain("could not check linger");
+  });
+  test("--remove calls no loginctl and writes no files", async () => {
+    const { home, opts } = setup();
+    const r = runner();
+    const c = await capture(() => cli(["--remove"], r.run, opts));
+    expect(c.code).toBe(0);
+    expect(r.calls).toEqual(["systemctl --user disable --now getty-bun-upgrade.timer"]);
+    expect(existsSync(join(home, ".config"))).toBe(false);
+  });
+  test("an empty --schedule= exits 2 and runs nothing", async () => {
+    const { opts } = setup();
+    const r = runner();
+    const c = await capture(() => cli(["--schedule="], r.run, opts));
+    expect(c.code).toBe(2);
+    expect(c.err).toContain("upgrade:");
+    expect(r.calls).toEqual([]);
+  });
+  test("win32 --schedule creates one task through the starter and calls no loginctl", async () => {
+    const { opts } = setup();
+    const r = runner();
+    const c = await capture(() =>
+      cli(["--schedule"], r.run, { ...opts, platform: "win32", execPath: "C:\\b\\bun.exe", script: "C:\\x\\plug\\dist\\upgrade.js", exists: (p) => p === "C:\\x\\plug\\bootstrap\\getty-bun.ps1" }),
+    );
+    expect(c.code).toBe(0);
+    expect(r.calls).toEqual(["schtasks /Create /F /SC DAILY /ST 04:00 /TN getty-bun-upgrade /TR powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\\x\\plug\\bootstrap\\getty-bun.ps1 run dist/upgrade.js"]);
+  });
+  test("win32 with a too long install path exits 1 naming 261 and runs nothing", async () => {
+    const { opts } = setup();
+    const r = runner();
+    const long = `C:\\${"d".repeat(250)}`;
+    const c = await capture(() =>
+      cli(["--schedule"], r.run, { ...opts, platform: "win32", execPath: "C:\\b\\bun.exe", script: `${long}\\dist\\upgrade.js`, exists: (p) => p === `${long}\\bootstrap\\getty-bun.ps1` }),
+    );
+    expect(c.code).toBe(1);
+    expect(c.err).toContain("upgrade:");
+    expect(c.err).toContain("261");
+    expect(r.calls).toEqual([]);
+  });
+  test("a bad time exits 2 with an upgrade: line and runs nothing", async () => {
+    const { opts } = setup();
+    const r = runner();
+    const c = await capture(() => cli(["--schedule=25:00"], r.run, opts));
+    expect(c.code).toBe(2);
+    expect(c.err).toContain("upgrade:");
+    expect(r.calls).toEqual([]);
+  });
+  test("without a starter the schedule pins this Bun and says so", async () => {
+    const { home, opts } = setup();
+    const r = runner({ [linger("tester")]: { code: 0, out: "Linger=yes\n" } });
+    const c = await capture(() => cli(["--schedule"], r.run, { ...opts, exists: () => false }));
+    expect(c.code).toBe(0);
+    expect(c.err).toContain("pins this Bun");
+    expect(readFileSync(join(home, ".config/systemd/user/getty-bun-upgrade.service"), "utf8")).toContain("ExecStart=/opt/bun /x/plug/dist/upgrade.js");
+  });
+  test("darwin: the reset unload runs before the load, and a failing reset does not fail the install", async () => {
+    const { home, opts } = setup();
+    const abs = `${home}/Library/LaunchAgents/com.getty.getty-bun-upgrade.plist`;
+    const r = runner({ [`launchctl unload ${abs}`]: { code: 1, out: "not loaded" } });
+    const c = await capture(() => cli(["--schedule"], r.run, { ...opts, platform: "darwin" }));
+    expect(c.code).toBe(0);
+    expect(r.calls).toEqual([`launchctl unload ${abs}`, `launchctl load -w ${abs}`]);
+    expect(existsSync(abs)).toBe(true);
+  });
+  test("a run writes its log under GETTY_HOME/logs/upgrade.log", async () => {
+    const { home, opts } = setup();
+    const r = runner({
+      "claude auth status --json": { code: 0, out: FAR },
+      "claude --version": { code: 0, out: "claude 1" },
+      "claude plugin list --json": { code: 0, out: "[]" },
+    });
+    const c = await capture(() => cli(["--no-plugins"], r.run, opts));
+    const log = join(home, "gh", "logs", "upgrade.log");
+    expect(existsSync(log)).toBe(true);
+    expect(readFileSync(log, "utf8")).toContain(NOW.toISOString());
+    expect(c.out).toContain(NOW.toISOString());
   });
 });
