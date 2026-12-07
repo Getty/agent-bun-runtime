@@ -24,7 +24,7 @@ Getty's Bun runtime for agent plugins, `getty-bun` for short
     "sources": {
       "agent-bun-runtime": {
         "git": "https://github.com/Getty/agent-bun-runtime",
-        "ref": "v0.3.1",
+        "ref": "v0.3.2",
         "path": "skills"
       }
     },
@@ -70,7 +70,10 @@ distribution's own package into the install's staging directory, signature-check
 needing no root; else its one failure line ends with the package command;
 every install ends by its start plus the lock wait plus 270 s,
 [ADR 0016](docs/adr/0016-distribution-unzip-fallback.md)), tag `v0.3.1`, on npm under
-`latest`. Plan and phases:
+`latest`. Released: 0.3.2 (the exports `@getty/agent-bun-runtime/upgrade` and
+`@getty/agent-bun-runtime/upgrade-cli`, the daily upgrade of Claude Code, its plugins and
+skilletor, [docs/upgrade.md](docs/upgrade.md); the starters do not change), tag
+`v0.3.2`, on npm under `latest`. Plan and phases:
 [docs/plan.md](docs/plan.md).
 
 ## The SDK: `@getty/agent-bun-runtime`
@@ -82,13 +85,15 @@ not read its own package files, and importing it does nothing by itself.
 
 ### Public API
 
-Five exports: the package root, `@getty/agent-bun-runtime/codex` with the Codex codec
+Seven exports: the package root, `@getty/agent-bun-runtime/codex` with the Codex codec
 `codex: HookCodec` ([below](#the-codex-codec)), `@getty/agent-bun-runtime/claude-code`
 with the Claude Code codec `claudeCode: HookCodec` ([below](#the-claude-code-codec)), and
 `@getty/agent-bun-runtime/testing`, the test kit for consumers' test files
 ([below](#testing-a-hook-gettyagent-bun-runtimetesting)), and
 `@getty/agent-bun-runtime/config`, YAML on `Bun.YAML` and the `requires:` block
-([below](#configuration-yaml-and-requirements-gettyagent-bun-runtimeconfig)). The root:
+([below](#configuration-yaml-and-requirements-gettyagent-bun-runtimeconfig)), and from
+0.3.2 `@getty/agent-bun-runtime/upgrade` and `@getty/agent-bun-runtime/upgrade-cli`, the
+daily upgrade ([docs/upgrade.md](docs/upgrade.md)). The root:
 
 ```ts
 // values

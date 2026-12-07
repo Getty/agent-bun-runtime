@@ -6,7 +6,7 @@ description: Use when an agent plugin or tool must run TypeScript on Getty's sha
 # Getty Bun Integration
 
 The Getty integration contract (`gettyBun.contractVersion: 1`) as implemented by
-agent-bun-runtime 0.3.1 (`Getty/agent-bun-runtime`); "from 0.2.0", "from 0.3.0" or "from
+agent-bun-runtime 0.3.2 (`Getty/agent-bun-runtime`); "from 0.2.0", "from 0.3.0" or "from
 0.3.1" marks what came after 0.1.0. This skill comes from the same
 release tag as the SDK you build against; at that tag, the repository's `docs/plan.md`,
 `docs/adr/`, `README.md` ("The SDK") and `bootstrap/README.md` are the authority and win
@@ -93,11 +93,11 @@ you observed it.
 
 Merge [package.fragment.json](assets/package.fragment.json); take the version from the
 release's `bootstrap/versions.json` (the fragment shows 1.4.5, the pin from 0.1.0 to
-0.3.1). Validate with [requirement.schema.json](assets/requirement.schema.json). A consumer that
+0.3.2). Validate with [requirement.schema.json](assets/requirement.schema.json). A consumer that
 runs only on some OSes declares `gettyBun.platforms` (from 0.2.0;
 [contract.md](references/contract.md), "Canonical consumer requirement"). Add
-`@getty/agent-bun-runtime` at the exact version of the skill source's `ref` (`0.3.1` for
-`v0.3.1`) as a build-time dependency, from npm; a git-commit pin carries no `dist/`.
+`@getty/agent-bun-runtime` at the exact version of the skill source's `ref` (`0.3.2` for
+`v0.3.2`) as a build-time dependency, from npm; a git-commit pin carries no `dist/`.
 
 ### 2. Commit the rendered starters
 
@@ -120,7 +120,7 @@ process.exit(await main({ codec: claudeCode, handler }));
 ```
 
 A long-lived stdio server (an MCP server) is a second entry kind, started through
-`getty-bun.sh run-mcp <entry>`, never `run` (POSIX only in 0.3.1): [contract.md](references/contract.md),
+`getty-bun.sh run-mcp <entry>`, never `run` (POSIX only in 0.3.2): [contract.md](references/contract.md),
 "Long-lived stdio server". An entry that starts a
 watcher or background job: [dependencies-and-execution.md](references/dependencies-and-execution.md),
 "Detached long-lived child processes".

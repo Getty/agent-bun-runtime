@@ -1,6 +1,12 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.3.2     2026-12-07 21:21:08Z
+  - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports
+    ./upgrade and ./upgrade-cli; the starters do not change, consumers need
+    not re-render. The shipped docs and skills describe 0.3.2: skilletor "ref"
+    v0.3.2, the SDK pin 0.3.2.
   - The daily upgrade: claude auth status (a lapsed login or one expiring
     within 5 days is a warning), claude update, marketplace and user-plugin
     updates, then skilletor sync --scope user. Built-in plugins get no
