@@ -1,0 +1,24 @@
+---
+claimed_at: 2026-12-07T04:15:27Z
+claimed_by: agent-bun-runtime
+class: standard
+completed: 2026-12-07T04:15:27Z
+created: 2026-12-07T04:04:01Z
+id: 79
+priority: medium
+started: 2026-12-07T04:07:47Z
+status: done
+tags:
+- docs
+- readme
+title: 'README: first screen for a tester, SDK reference to docs/sdk.md'
+updated: 2026-12-07T04:15:27Z
+---
+
+Hub brief 2026-12-07 "README ergonomics". README.md shrinks to intro, Install (skilletor source block, ref unchanged), First hook, What is in it, More. The SDK section moves verbatim to docs/sdk.md, "Developing" to docs/development.md; the Status paragraph is already in docs/plan.md and Changes and is linked. Pointers that named README "The SDK" or its codec tables follow: docs/plan.md, skills/getty-bun-integration (SKILL.md, references/sdk.md, sources.md, codex.md, claude-code.md), test/gate/claude-code.test.ts comment. Branch readme-ergonomics from main; local commit only, no push.
+
+README cut to a first screen; SDK section verbatim to docs/sdk.md, Developing to docs/development.md; pointers in docs/plan.md, skills/getty-bun-integration (sdk-worker) and a test comment (sdk-test-writer) follow. Suite 1169 pass, 75 skip, 0 fail (worker run). Ready for review.
+
+Review (getty-bun-reviewer): green, 1169 pass/75 skip/0 fail, typecheck, pack ok. Fixed before commit: intro no longer merges starter and codecs into a host-run claim; macOS kept (bootstrap/README.md:14); first screen shortened; trailing blank line in docs/sdk.md. npm packaging point is k80.
+
+2026-12-07 04:15 Committed locally on readme-ergonomics as ea90918 (not pushed). Suite 1169 pass, 75 skip, 0 fail.
