@@ -1,0 +1,24 @@
+---
+class: standard
+completed: 2026-12-07T21:22:51Z
+created: 2026-12-07T21:02:59Z
+id: 83
+priority: high
+started: 2026-12-07T21:13:53Z
+status: done
+tags:
+- upgrade
+- release
+title: 'Upgrade: hub review of 3608216 (R1-R4), then stamp 0.3.2'
+updated: 2026-12-07T21:22:51Z
+---
+
+Hub review of 3608216 on branch upgrade-fixes. R1: drop plugin-cache bin dirs from the baked schedule PATH (also under CLAUDE_CONFIG_DIR). R2: --remove deletes unit, timer and plist, then daemon-reload. R3: built-in plugins out of versionsBefore/After. R4: exports ./upgrade and ./upgrade-cli, Changes and docs/upgrade.md. Then a second commit: stamp 0.3.2. Local commits only; no push, no tag.
+
+2026-12-07 21:08 sdk-worker: R1-R4 implemented in src/upgrade.ts, src/upgrade-cli.ts, package.json (pathForSchedule, removeAfter + file deletion on --remove, isBuiltin, ./upgrade and ./upgrade-cli exports). typecheck green; bun test ./test/ 1245 pass, 75 skip (Windows-only and gate), 0 fail. Bundle check: Bun 1.4.5 drops the import.meta.main footer from a consumer bundle; it fires only when upgrade-cli is the bundle entry. Not committed.
+
+2026-12-07 21:13 reviewer: ready to commit (R1-R4). typecheck exit 0; bun test ./test/ 1245 pass, 75 skip (gate unset, Windows-only), 0 fail; pack --dry-run lists dist/upgrade.{js,d.ts} and dist/upgrade-cli.{js,d.ts}, no src/ (dist removed after). 14 mutations of the new logic each fail the upgrade suite. Bundle spot-check confirmed: a consumer bundle drops the import.meta.main footer; an import-only entry bundles to nothing. For the commit: Changes still says 'not yet exported' (release manager); docs/upgrade.md should show the two-line consumer entry that calls cli(). macOS launchctl unload of an unloaded job and real systemd remove: not checked.
+
+Done locally on upgrade-fixes: e7e6872 (R1-R4), 0d02866 (stamp 0.3.2). Not pushed, not tagged. Report: agent-developer brief 2026-12-07-abr-upgrade-fixes, section Nachtrag 2.
+
+2026-12-07 21:22 Committed locally on upgrade-fixes: e7e6872 (R1-R4), 0d02866 (stamp 0.3.2). Not pushed, not tagged.
