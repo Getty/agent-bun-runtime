@@ -79,6 +79,28 @@ describe("runUpgrade", () => {
     expect(formatReport(r).endsWith("upgrade: ok with warnings")).toBe(true);
   });
 
+  test("built-in plugins are not updated", () => {
+    const list = parsePluginList(JSON.stringify([{ id: "cc-plugin-verbs@builtin", scope: "user", enabled: true }, { id: "ruler@getty", scope: "user", enabled: true }]));
+    expect(pluginsToUpdate(list)).toEqual(["ruler@getty"]);
+  });
+
+  test("skilletor off PATH runs through the plugin's own starter, per platform", async () => {
+    const calls: string[] = [];
+    const run: Runner = async (cmd, args) => {
+      calls.push([cmd, ...args].join(" "));
+      if (cmd === "skilletor") return { code: 127, out: "not found" };
+      if (args[0] === "--version") return { code: 0, out: "claude 1" };
+      if (args.join(" ") === "plugin list --json") return { code: 0, out: JSON.stringify([{ id: "skilletor@getty", scope: "user", enabled: true, installPath: ["C:", "p", "skilletor", "1"].join(String.fromCharCode(92)) }]) };
+      return { code: 0, out: "done" };
+    };
+    const win = await runUpgrade({ run, noPlugins: true, platform: "win32" });
+    expect(win.ok).toBe(true);
+    expect(calls.some((c) => c.startsWith("powershell.exe") && c.includes("C:/p/skilletor/1/bootstrap/getty-bun.ps1 run dist/skilletor.js sync"))).toBe(true);
+    calls.length = 0;
+    await runUpgrade({ run, noPlugins: true, platform: "linux" });
+    expect(calls).toContain("sh C:/p/skilletor/1/bootstrap/getty-bun.sh run dist/skilletor.js sync");
+  });
+
   test("the report names changed versions", async () => {
     const text = formatReport(await runUpgrade({ run: fake().run }));
     expect(text).toContain("changed ruler@getty: 1 -> 2");

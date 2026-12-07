@@ -31,6 +31,8 @@ export interface UpgradeOptions {
   noPlugins?: boolean;
   /** Is the tool on PATH? Defaults to asking the runner. */
   has?: (cmd: string) => Promise<boolean>;
+  /** Defaults to process.platform; picks the starter the skilletor fallback runs. */
+  platform?: string;
 }
 
 interface PluginEntry {
@@ -38,6 +40,7 @@ interface PluginEntry {
   version?: string;
   scope?: string;
   enabled?: boolean;
+  installPath?: string;
 }
 
 const lastLine = (s: string): string => s.trim().split(/\r?\n/).pop() ?? "";
@@ -53,9 +56,11 @@ export function parsePluginList(json: string): PluginEntry[] {
   return v.filter((e): e is PluginEntry => typeof e?.id === "string");
 }
 
-/** The plugins worth updating: enabled ones, user scope, each id once. */
+/** The plugins worth updating: enabled ones, user scope, each id once; built-in ones have no marketplace. */
 export function pluginsToUpdate(list: PluginEntry[]): string[] {
-  const ids = list.filter((e) => e.enabled !== false && (e.scope ?? "user") === "user").map((e) => e.id);
+  const ids = list
+    .filter((e) => e.enabled !== false && (e.scope ?? "user") === "user" && !e.id.endsWith("@builtin"))
+    .map((e) => e.id);
   return [...new Set(ids)];
 }
 
@@ -104,11 +109,25 @@ export async function runUpgrade(opts: UpgradeOptions): Promise<UpgradeReport> {
     versionsAfter.claude = await versionOf(run, "claude");
   }
 
-  if (!haveSkilletor) {
-    add("skilletor sync", "failed", "skilletor is not on PATH; install the skilletor plugin and run /reload-plugins");
+  // Outside a Claude session the plugin's bin/ is not on PATH: fall back to the plugin's own starter.
+  let sync: [string, string[]] | null = haveSkilletor ? ["skilletor", ["sync"]] : null;
+  if (!sync && haveClaude) {
+    const listed = await run("claude", ["plugin", "list", "--json"]);
+    const sk = parsePluginList(listed.out).find((e) => e.id.startsWith("skilletor@") && e.installPath);
+    if (sk?.installPath) {
+      const root = sk.installPath.replace(/\\/g, "/");
+      sync =
+        (opts.platform ?? process.platform) === "win32"
+          ? ["powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", `${root}/bootstrap/getty-bun.ps1`, "run", "dist/skilletor.js", "sync"]]
+          : ["sh", [`${root}/bootstrap/getty-bun.sh`, "run", "dist/skilletor.js", "sync"]];
+    }
+  }
+
+  if (!sync) {
+    add("skilletor sync", "failed", "skilletor is not on PATH and no skilletor plugin is installed; install the skilletor plugin and run /reload-plugins");
   } else {
-    versionsBefore.skilletor = await versionOf(run, "skilletor");
-    const s = await run("skilletor", ["sync"]);
+    if (haveSkilletor) versionsBefore.skilletor = await versionOf(run, "skilletor");
+    const s = await run(sync[0], sync[1]);
     // skilletor exits 0 when a declared source is not trusted yet and installs nothing from it
     const untrusted = s.out
       .split("\n")
@@ -117,7 +136,7 @@ export async function runUpgrade(opts: UpgradeOptions): Promise<UpgradeReport> {
     if (s.code !== 0) add("skilletor sync", "failed", lastLine(s.out));
     else if (untrusted.length > 0) add("skilletor sync", "warn", untrusted.join(" | "));
     else add("skilletor sync", "ok", lastLine(s.out));
-    versionsAfter.skilletor = await versionOf(run, "skilletor");
+    if (haveSkilletor) versionsAfter.skilletor = await versionOf(run, "skilletor");
   }
 
   return { steps, versionsBefore, versionsAfter, ok: steps.every((s) => s.status !== "failed") };
