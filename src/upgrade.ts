@@ -2,7 +2,7 @@
 // One core for every OS; only the schedule (schedulePlan) differs per platform.
 // Nothing here is skipped silently: a missing tool or a failed step makes the run fail.
 
-export type StepStatus = "ok" | "failed" | "skipped";
+export type StepStatus = "ok" | "warn" | "failed" | "skipped";
 
 export interface RunResult {
   code: number;
@@ -109,11 +109,18 @@ export async function runUpgrade(opts: UpgradeOptions): Promise<UpgradeReport> {
   } else {
     versionsBefore.skilletor = await versionOf(run, "skilletor");
     const s = await run("skilletor", ["sync"]);
-    add("skilletor sync", s.code === 0 ? "ok" : "failed", lastLine(s.out));
+    // skilletor exits 0 when a declared source is not trusted yet and installs nothing from it
+    const untrusted = s.out
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("trust:"));
+    if (s.code !== 0) add("skilletor sync", "failed", lastLine(s.out));
+    else if (untrusted.length > 0) add("skilletor sync", "warn", untrusted.join(" | "));
+    else add("skilletor sync", "ok", lastLine(s.out));
     versionsAfter.skilletor = await versionOf(run, "skilletor");
   }
 
-  return { steps, versionsBefore, versionsAfter, ok: steps.every((s) => s.status === "ok" || s.status === "skipped") };
+  return { steps, versionsBefore, versionsAfter, ok: steps.every((s) => s.status !== "failed") };
 }
 
 /** One line per step and one per changed version, for the log. */
@@ -124,7 +131,8 @@ export function formatReport(r: UpgradeReport): string {
     const b = r.versionsAfter[k];
     if (a !== b) out.push(`changed ${k}: ${a} -> ${b}`);
   }
-  out.push(r.ok ? "upgrade: ok" : "upgrade: FAILED");
+  const warned = r.steps.some((s) => s.status === "warn");
+  out.push(!r.ok ? "upgrade: FAILED" : warned ? "upgrade: ok with warnings" : "upgrade: ok");
   return out.join("\n");
 }
 

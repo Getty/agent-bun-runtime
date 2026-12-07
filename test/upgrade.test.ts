@@ -65,6 +65,20 @@ describe("runUpgrade", () => {
     expect(f.calls).toContain("skilletor sync");
   });
 
+  test("an untrusted source is a warning, not a silent ok, and does not fail the run", async () => {
+    const base = fake().run;
+    const run: Runner = async (cmd, args) =>
+      cmd === "skilletor" && args[0] === "sync"
+        ? { code: 0, out: '  trust: source "karr" (git https://github.com/Getty/karr) - run: skilletor trust karr' }
+        : base(cmd, args);
+    const r = await runUpgrade({ run });
+    expect(r.ok).toBe(true);
+    const step = r.steps.find((s) => s.name === "skilletor sync");
+    expect(step?.status).toBe("warn");
+    expect(step?.detail).toContain("skilletor trust karr");
+    expect(formatReport(r).endsWith("upgrade: ok with warnings")).toBe(true);
+  });
+
   test("the report names changed versions", async () => {
     const text = formatReport(await runUpgrade({ run: fake().run }));
     expect(text).toContain("changed ruler@getty: 1 -> 2");
