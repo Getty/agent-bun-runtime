@@ -1,0 +1,19 @@
+---
+class: standard
+completed: 2026-12-08T19:14:10Z
+created: 2026-12-07T04:25:40Z
+id: 81
+priority: low
+started: 2026-12-08T19:14:10Z
+status: done
+tags:
+- docs
+- skilletor
+title: 'getty-bun-install skill: skilletor''s "Shipping a rendered skill" section
+  moved to docs/usage.md'
+updated: 2026-12-08T19:14:10Z
+---
+
+skilletor k299 cut its README to a start page; the section "Shipping a rendered skill in your plugin: \"into\": \"plugin\"" now lives in skilletor docs/usage.md (https://github.com/Getty/skilletor/blob/main/docs/usage.md, once pushed). skills/getty-bun-install/SKILL.md (section 1, the paragraph ending "Not executed by agent-bun-runtime.") still says "Documented by skilletor, README, …". Point it at docs/usage.md in the next render; skilletor picks it up when its pinned ref moves.
+
+Committed d152e3f on readme-ergonomics-2
