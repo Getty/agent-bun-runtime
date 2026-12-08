@@ -1,0 +1,18 @@
+---
+class: standard
+completed: 2026-12-08T20:58:19Z
+created: 2026-11-27T15:02:17Z
+id: 61
+priority: low
+started: 2026-12-08T20:58:19Z
+status: done
+tags:
+- bootstrap
+- posix
+title: 'POSIX starter: orphan download window while a killed starter is not yet reaped'
+updated: 2026-12-08T20:58:19Z
+---
+
+Release 0.2.0 k50 (posix worker): the no-orphan watchdog polls the starter's PID; a killed starter that its parent has not reaped still looks alive, so curl keeps appending to the .part (with a Python parent reaping after 6 s, curl stopped 0.5 s after the reap). The next install may resume a .part another curl still writes; the checksum catches most cases but there is a short window after the hash. Inference, not run. Option: a FIFO-based watchdog. Not a 0.2.0 item.
+
+2026-12-08 decision (abr run, next-0.3.3): closed as an accepted limit. Since 0.3.1 an orphaned curl/wget ends at install_end at the latest (--max-time dl_secs / timeout); both writers fetch the same bytes of the same URL; the SHA-256 check catches mixed states, so the worst case is a false checksum failure, not a wrong install. Post-hash writes hit the moved inode. Stated in skills/getty-bun-integration/references/contract.md:43. Not run, source-checked (scout).
