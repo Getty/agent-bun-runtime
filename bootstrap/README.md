@@ -1244,10 +1244,12 @@ by `getty-bun.ps1`. A missing `getty-bun.ps1`, `cygpath` or PowerShell fails wit
 converted `GETTY_HOME` and the unchanged arguments under Git Bash: executed, CI
 45589361806, `[GETTY_HOME in POSIX form]` and `[arguments]` on both legs, jobs
 139119150551 and 139119150607. The failure lines and the empty or relative `GETTY_HOME`
-passed unchanged: a local check outside the suite and not in CI, with a fake `cygpath`
-and PowerShell under dash 0.5.12, bash 5.2.37 and BusyBox 1.37.0 on Linux (k18 moves it
-into the suite); on Git Bash: not checked. The stdin rule of the NUL-stdin limit: the
-same local check, and on Git Bash CI 45597390051, see that limit.)
+passed unchanged: executed in the suite, `bootstrap/test/forwarding.test.ts`, with a fake
+`uname`, `cygpath` and PowerShell under dash 0.5.12 and bash 5.2.37 on Linux, and under
+BusyBox 1.37.0 when `GETTY_BUN_TEST_BUSYBOX` names one (else those rows skip themselves);
+on Git Bash: not checked. The stdin rule of the NUL-stdin limit: the same test file
+(a terminal on stdin, which needs a pty, not checked), and on Git Bash CI 45597390051,
+see that limit.)
 
 **Limit: PowerShell blocked by policy.** Where AppLocker or App Control (WDAC) blocks
 `powershell.exe`, the forwarding's executable check still passes and starting it fails:
@@ -1317,8 +1319,8 @@ forwarding with `MSYS=disable_pcon` and the `bin\bash.exe` variants (shared cons
 terminated no process. A raw `powershell.exe` under MSYS with that stdin still blocks:
 the MSYS behavior itself is unchanged. (Executed, CI 45597390051, commit `f12fa1d`, in
 each of the three Windows test jobs 139146959172, 139146959347 and 139146959363. The
-rule itself: source, `getty-bun.sh` `forward_to_powershell`, and the local check above,
-k18.) A `/dev/null` that bash opens itself (`exec </dev/null` inside `bin\bash.exe`,
+rule itself: source, `getty-bun.sh` `forward_to_powershell`, and
+`bootstrap/test/forwarding.test.ts`, above.) A `/dev/null` that bash opens itself (`exec </dev/null` inside `bin\bash.exe`,
 with `x` on bash's own stdin) is a character device as well (`chr`), so the forwarding
 gives it the empty pipe too; yet a raw `powershell.exe` reading it prints True and reads
 0 bytes without blocking. In these rows only the inherited NUL handle blocks (row c timed
