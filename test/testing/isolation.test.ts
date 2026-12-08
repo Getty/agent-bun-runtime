@@ -29,10 +29,10 @@ describe("the kit and the hook path", () => {
     }
   });
 
-  test("package.json: ./testing is exported, files is dist only, sideEffects is false", () => {
+  test("package.json: ./testing is exported, files is dist plus the two SDK docs, sideEffects is false", () => {
     const pkg = JSON.parse(readFileSync(join(SRC, "..", "package.json"), "utf8"));
     expect(pkg.exports["./testing"]).toEqual({ types: "./dist/testing/index.d.ts", default: "./dist/testing/index.js" });
-    expect(pkg.files).toEqual(["dist"]);
+    expect(pkg.files).toEqual(["dist", "docs/sdk.md", "docs/upgrade.md"]);
     expect(pkg.sideEffects).toBe(false);
     expect(pkg.dependencies).toBeUndefined();
   });

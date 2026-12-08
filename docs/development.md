@@ -7,7 +7,7 @@ bun install --frozen-lockfile
 bun run typecheck      # tsc over src/ and test/
 bun run test           # bun test ./test/ (a bare test/ also matches bootstrap/test)
 bun run build          # dist/; bun pm pack runs it as prepack
-bun pm pack --dry-run  # dist/, README.md, LICENSE, package.json
+bun pm pack --dry-run  # dist/, docs/sdk.md, docs/upgrade.md, README.md, LICENSE, package.json
 ```
 
 Dev dependencies: `typescript` (typecheck, JavaScript and declarations) and `@types/bun`
