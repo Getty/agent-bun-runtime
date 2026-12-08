@@ -1,0 +1,32 @@
+---
+class: standard
+completed: 2026-12-07T05:40:28Z
+created: 2026-12-07T05:30:01Z
+id: 82
+priority: high
+started: 2026-12-07T05:30:37Z
+status: done
+tags:
+- docs
+- sdk
+title: README first screen again, on origin/main with 0.3.1 (redo of k79)
+updated: 2026-12-08T19:14:15Z
+---
+
+Hub brief 2026-12-07 readme-ergonomie-nacharbeit, section agent-bun-runtime. k79's branch readme-ergonomics (ea90918) sits on a stale main (19c5c89); origin/main is 1018fc9 with v0.3.0 and v0.3.1. Redo the move on branch readme-ergonomics-2 from origin/main: keep "ref": "v0.3.1" on the first screen; the restoreUserEnv sections go to docs/sdk.md; the 0.3.1 bootstrap text (distribution unzip fallback) goes into the More point on the starters; the status paragraph goes once docs/plan.md and Changes carry 0.2.2, 0.3.0, 0.3.1. Full suite including test/release-ref.test.ts. Local commit only; the old branch stays.
+
+2026-12-07 05:32 docs/sdk.md and docs/development.md generated from the current README (heading level and docs/adr -> adr only); README rebuilt on the ea90918 layout with v0.3.1, 'No Bun or Node', 0.3.1 unzip text in the starters bullet. Next: skill pointers, link check, suite.
+
+2026-12-07 05:35 Done (uncommitted, branch readme-ergonomics-2). README.md 696 -> 80 lines on the ea90918 layout (intro, Install, First hook, More, License) from the current text: ref v0.3.1, 'No Bun or Node needed beforehand', the 0.3.1 unzip/bsdtar/python3/distribution-unzip text verbatim in the More starters bullet, Status paragraph dropped (More links docs/plan.md, Changes, docs/adr/). docs/sdk.md: README 'The SDK' section verbatim incl. restoreUserEnv, Testing a hook, Configuration, ps1:749-754; diff vs origin/main shows only heading levels and docs/adr -> adr. docs/development.md: as ea90918 (title + one intro line added). skills/getty-bun-integration SKILL.md, references/sdk.md, sources.md, codex.md, claude-code.md point at docs/sdk.md. Checks: bun test ./test/ 1169 pass, 75 skip (58 gate unset, 1 Windows-only, 16 conformance-registered), 0 fail; release-ref 3 pass; typecheck exit 0; git diff --check clean; 122 relative links/anchors resolve. Not touched: docs/plan.md, test/ (parallel work in tree). Observation: npm tarball ships only dist + README, so the SDK reference leaves the npm package.
+
+Main session: docs/plan.md status now carries 0.2.1 released, 0.2.2, 0.3.0, 0.3.1 (facts of the README status paragraph); three plan pointers to README 'The SDK' name docs/sdk.md. sdk-test-writer: comment in test/gate/claude-code.test.ts:2 names docs/sdk.md. sdk-worker done; claim released for review.
+
+To review: uncommitted diff on readme-ergonomics-2.
+
+2026-12-07 05:38 Review (getty-bun-reviewer): PASS. Checks run by the reviewer: harness bun test ./test/ 1169 pass, 75 skip (gate unset, Windows-only, conformance CRLF off Windows), 0 fail; test/release-ref.test.ts 3 pass; typecheck (tsc via harness) exit 0; git diff --check clean. Bootstrap, src, .github, package.json untouched (git diff --stat). Points 1-7 verified: ref v0.3.1 at README.md:17; docs/sdk.md and docs/development.md differ from origin/main README only by heading levels, docs/adr -> adr and the development.md title/intro; 0.3.1 unzip text verbatim in README.md:65-68; docs/plan.md:3-30 plus plan:451-454 and Changes carry every fact of the dropped status paragraph; no stale README 'The SDK' pointer outside docs/release-*.md (k80); 168 relative links/anchors in changed/new files resolve. Nits (non-blocking): README.md:6 'No Bun or Node needed beforehand' now sits after the SDK clause (was the bootstrap's); skills/getty-bun-integration/SKILL.md:9-12 name docs/sdk.md 'at that tag' while saying 0.3.1, true only after the next release stamp. Skipped: gate (GETTY_BUN_TEST_GATE, only a comment changed in test/gate), pm pack --dry-run (would write dist/; k80). No Windows review needed.
+
+Main session after review PASS: two prose nits fixed: README.md:6 scopes 'no Bun or Node beforehand' to the starters again (as in the old bootstrap bullet); docs/plan.md stdin pointer line rewrapped. release-ref test 3 pass, git diff --check clean. Reviewer claim released; to the release manager for the commit.
+
+Committed ac360e2 on readme-ergonomics-2 (local, not pushed)
+
+Recut on 0.3.2: 3c144a4
