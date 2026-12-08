@@ -793,13 +793,19 @@ function Invoke-Bun([string]$Exe, [string[]]$Arguments) {
 # C runtime's rules from its command line) is untouched by that. So when this process
 # was started with -File and this script, the arguments are the ones after the script path
 # there; otherwise (the script called inside another PowerShell session) they are $args.
+# Which script -File started is not told by the vector's file name alone: an outer script
+# of the same name, started with -File, that calls this one in process (`& ...`) would hand
+# this one its own arguments (k70). So the caller says whether this script is the -File
+# script ($FileCall, decided at script level below); the vector only says where the
+# arguments start.
 # Limit: -File can fail on a dash argument before this script runs (exit 1, PowerShell's
 # own "argument "name" is not valid" message), which no reading of the vector recovers.
 # Windows PowerShell 5.1 called directly rejected a lone "-" (CI 46027293350 and
 # 46031834399) and passed "-:foo" (CI 46031834399); pwsh 7 called directly passed a lone
 # "-" and rejected "-:foo" (CI 46031834399). So on Windows pass no lone "-" and nothing
 # that begins with "-:" (README, Windows starter, entry arguments).
-function Get-Arguments([string]$ScriptPath, [object[]]$Bound) {
+function Get-Arguments([string]$ScriptPath, [object[]]$Bound, [bool]$FileCall) {
+    if (-not $FileCall) { return [string[]]$Bound }
     $argv = [Environment]::GetCommandLineArgs()
     $leaf = $ScriptPath.Substring($ScriptPath.LastIndexOfAny([char[]]'\/') + 1)
     # The host stops reading its own parameters at -File (also -f, -fi, -fil; - -- or /),
@@ -936,9 +942,19 @@ function Invoke-GettyBun([string]$ScriptPath, [string[]]$Argv) {
     Invoke-Bun $exe (@('--no-install', ('--config=' + $config), '--no-env-file', $entry) + $rest)
 }
 
+# This script is the process's -File script when nothing called it: no invocation line
+# (an in-process call shows its `&` line, -Command its command) and no calling script
+# ($MyInvocation.PSCommandPath names it; empty under -Command too, so not alone). Both are
+# properties: Get-PSCallStack, which this used first, loads Microsoft.PowerShell.Utility,
+# +86 to +295 ms per run-ready hook, the two properties +5 to +14 ms (k70). Executed on
+# Windows test machine (Windows 11 build 26300, 5.1.26100, pwsh 7.6.9), 2026-12-08: true for -File
+# (direct, cmd /c, nested in -Command), the polyglot and the Git Bash forwarding; false
+# for -Command &, dot-sourced, -EncodedCommand and an outer -File script calling with &
+# or dot-sourcing.
+$fileCall = [string]::IsNullOrEmpty($MyInvocation.Line) -and [string]::IsNullOrEmpty($MyInvocation.PSCommandPath)
 $exitCode = 1
 try {
-    $result = @(Invoke-GettyBun $PSCommandPath @(Get-Arguments $PSCommandPath $args))
+    $result = @(Invoke-GettyBun $PSCommandPath @(Get-Arguments $PSCommandPath $args $fileCall))
     if ($result.Count -ne 1 -or $result[0] -isnot [int]) { Fail ('internal error: ' + $result.Count + ' values instead of one exit code') }
     $exitCode = $result[0]
 } catch {

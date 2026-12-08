@@ -1157,7 +1157,24 @@ parameter binding before the script sees them in `$args`: pwsh 7 splits `-x:foo`
 starter takes its arguments from the process's own argument vector,
 `[Environment]::GetCommandLineArgs()`, which that binding does not touch: the arguments
 after the first `-File` (or `-f`, `-fi`, `-fil`; with `-`, `--` or `/`) whose next
-argument is a path ending in the running script's file name. Every entry argument that
+argument is a path ending in the running script's file name. It reads the vector only when
+it is itself the process's `-File` script, which it tells by an empty
+`$MyInvocation.Line` and an empty `$MyInvocation.PSCommandPath` (an in-process call shows
+its `&` line, `-Command` its command, and a calling script its path; `PSCommandPath` alone
+is empty under `-Command` too). Otherwise an outer script of the same name, started with
+`-File`, that calls the starter in process would hand it the outer arguments (k70). Both
+are properties: `Get-PSCallStack`, which the check used first, loads a module and cost
++86 to +295 ms per fast-path `run-ready` hook against HEAD `56e2b2f` (medians of 21
+interleaved runs, two measurements, Windows PowerShell 5.1 and pwsh 7), the properties
++5 to +20 ms (worker and Windows reviewer, two runs each). Executed on the Windows test machine (Windows 11 build 26300, Windows PowerShell
+5.1.26100, pwsh 7.6.9), 2026-12-08: true for `-File` direct, through `cmd /c` and nested
+in `-Command`, for the polyglot from `cmd`, PowerShell and Git Bash, and for the Git Bash
+forwarding; false for `-Command &`, dot-sourced, `-EncodedCommand` and an outer `-File`
+script that calls with `&` or dot-sources. A limit, as with the first check: an outer
+`-File` script that runs the starter through `[powershell]::Create().AddCommand(…)`
+looks like a direct start, so if that outer script is itself named `getty-bun.ps1`, the
+starter reads the outer arguments (source-checked and probed on the Windows test machine). Every entry
+argument that
 `-File` accepts (below), `-x`, `-x:foo`, `-x:`, `--`, `--%`, `-File`, `-Command` and the
 empty string included, then reaches the entry unchanged when the starter is started with
 `powershell.exe` or `pwsh` `-File` by a program that builds the command line itself (a
@@ -1174,8 +1191,9 @@ Windows PowerShell 5.1 session; under pwsh 7.3 and later it survives the
 `PSNativeCommandArgumentPassing`, its legacy list and the legacy dropping of empty
 strings; for this starter derived, not checked on Windows.) The vector is the process
 command line split by the C runtime's rules; a caller that quotes by those rules, as Bun, MSYS and the starter itself do, gets its arguments back.
-A starter called any other way (with `&` inside another PowerShell session, or as pwsh's
-positional script without `-File`) falls back to `$args`, with the re-parsing above. In a
+A starter called any other way (with `&` inside another PowerShell session, from a
+`-File` script of any name included, or as pwsh's positional script without `-File`)
+falls back to `$args`, with the re-parsing above. In a
 PowerShell command line (Codex's `commandWindows` in a PowerShell session, the polyglot's
 hook line), `--%` is PowerShell's own stop-parsing token and never reaches the native
 call: write `'--%'` (in a `commandWindows` line: not checked on Windows). In the

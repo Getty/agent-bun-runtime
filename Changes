@@ -28,6 +28,10 @@ Revision history for agent-bun-runtime
     gets it next to the call's result. Consumers' conformance suites
     (@getty/agent-bun-runtime/testing) gain PreToolUse add-context rows.
     Codex is unchanged.
+  - getty-bun.ps1 reads the process's argument vector only when it is itself
+    the -File script: an outer script of the same name that calls it in
+    process no longer hands it the outer arguments. Consumers re-render
+    their starter.
 
 0.3.2     2026-12-07 21:21:08Z
   - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports
