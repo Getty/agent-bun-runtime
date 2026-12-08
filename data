@@ -1,0 +1,16 @@
+---
+class: standard
+completed: 2026-12-08T22:58:26Z
+created: 2026-12-08T19:23:46Z
+id: 84
+priority: medium
+started: 2026-12-08T22:58:26Z
+status: done
+title: 'SDK: add-context on PreToolUse, so a hook can tell the agent something without
+  stopping the command'
+updated: 2026-12-08T22:58:26Z
+---
+
+Request from thinktwice k24 (agent-developer, 2026-12-08): a broken config file is skipped and reported, but on an allowed command the agent never learns about it; SDK 0.3.1 has no add-context effect on PreToolUse. Claude Code supports additionalContext on PreToolUse. Maintainer decided: card here.
+
+Committed 8ac3eb4 on next-0.3.3 (local, not pushed); review PASS
