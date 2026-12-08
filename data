@@ -1,0 +1,21 @@
+---
+class: standard
+completed: 2026-12-08T20:57:48Z
+created: 2026-11-29T05:36:41Z
+id: 73
+priority: medium
+started: 2026-12-08T20:57:48Z
+status: done
+tags:
+- ci
+- release
+title: 'CI: harden publish.yml (on-main check, build job without id-token, tests before
+  publish)'
+updated: 2026-12-08T20:57:48Z
+---
+
+The rebase of next-0.2.0 onto main (k72) dropped the branch commit 263a5dd (k58), whose publish.yml differed from the one on main (16e9f58, live, published 0.1.1). The dropped version also checked that the tagged commit is on origin/main, ran typecheck and the SDK tests, packed in a job without id-token and published the artifact from a second job. main kept its version (no .github change, deploy key). Port what is wanted onto main later, together with the npm environment (H8), which Getty wants after the consumers move. Recover the old file with: git show 263a5dd:.github/workflows/publish.yml (object kept in the reflog only; it is also in PR 6 history before the force-push, CI run 46027293350).
+
+Local branch backup/k58-publish-yml in the next-0.2.0 worktree points at 263a5dd so the object survives gc (not pushed).
+
+Committed 56e2b2f on next-0.3.3 (local, not pushed); review PASS; npm environment (H8) not included: needs repository settings
