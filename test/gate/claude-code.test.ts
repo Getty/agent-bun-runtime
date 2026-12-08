@@ -1,5 +1,5 @@
 // The phase 2b gate, part (a) (k33): a scratch consumer whose one entry serves both hosts by
-// argv, as the README "The Claude Code codec" shows. The packed SDK is bundled into it, and
+// argv, as docs/sdk.md "The Claude Code codec" shows. The packed SDK is bundled into it, and
 // Claude Code and Codex hook payloads run through the starter under test offline, from the
 // hostile project directory of k29.
 //

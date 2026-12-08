@@ -1,6 +1,8 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - The README is a first screen; the SDK reference moved to docs/sdk.md and
+    the development notes to docs/development.md.
 
 0.3.2     2026-12-07 21:21:08Z
   - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports
