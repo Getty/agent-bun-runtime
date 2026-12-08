@@ -1,0 +1,19 @@
+---
+class: standard
+completed: 2026-12-08T19:13:52Z
+created: 2026-12-07T04:13:08Z
+id: 80
+priority: medium
+started: 2026-12-08T19:13:52Z
+status: done
+tags:
+- sdk
+- docs
+- npm
+title: 'npm package: README links docs/sdk.md, which the tarball does not ship'
+updated: 2026-12-08T19:13:52Z
+---
+
+Since k79 the README is a short first screen and the SDK reference lives in docs/sdk.md. package.json "files": ["dist"] packs README.md but not docs/: in node_modules every relative README link is dead, and the API reference no longer ships with the package. Whether npmjs.com rewrites relative links to GitHub is not checked (if it does, they point at the default branch, not the tag). Options: accept and record it; add docs/sdk.md to "files" (sdk-worker); or absolute links carrying the tag, pinned like test/release-ref.test.ts. Also for the next release doc: the stamp step of docs/release-0.2.1.md:82 (and 0.1.0/0.2.0) updates the README status paragraph, which no longer exists.
+
+Committed 2ba009a on readme-ergonomics-2
