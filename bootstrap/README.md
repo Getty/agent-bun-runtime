@@ -715,6 +715,42 @@ and that detected target. macOS (`Darwin`): `arm64` -> `darwin-aarch64`; `x86_64
 under Rosetta 2 on Apple silicon), which selects `darwin-aarch64`, the binary Bun's own
 installer picks there too. Any other system or machine is unsupported (exit 1).
 
+**Illegal instruction at install.** A CPU can report `avx2` and still not run the AVX2
+build (a hypervisor or a masked CPU). When the staging probe of `linux-x64`
+(`bun --config=/dev/null --no-env-file --version`) exits 132, 128 plus SIGILL, the
+install publishes nothing, removes its staging directory and `.installing`, and closes
+the `linux-x64` lock; it then installs `linux-x64-baseline` under that target's own lock
+(`.locks/<version>/linux-x64-baseline/`, never both locks at once), with its own
+`.downloads/<version>/linux-x64-baseline/` and its own receipt, and `run` starts that
+Bun. No line on stderr, as `getty-bun.ps1` on `STATUS_ILLEGAL_INSTRUCTION` ("Windows
+starter"). The call's one time limit (lock wait + 270 s, below), set once at its start,
+bounds both downloads: the baseline's gets what is left. It does not bound the lock waits:
+the baseline's lock wait is again the full `GETTY_BUN_LOCK_WAIT`, so a call whose
+baseline lock is held can wait twice, and when it gets that lock with less than 30 s of
+the limit left, the baseline's download does not start (the "not started" line, below;
+exit 1). (Source-checked: `install` in `getty-bun.sh` calls `set_install_end` once,
+`take_lock` waits `$lock_wait`, 2026-12-08.) The `linux-x64` archive was moved into staging
+after its checksum and goes with it, so `.downloads` keeps no `.part` of it. A ready
+baseline slot ends the retry before its lock; the next call finds it on the fast path
+(slot order above). Any other probe failure, and a baseline probe that exits 132, fails
+as before ("does not run", nothing published). dash and BusyBox `sh` report a child
+killed by a signal on the shell's own stderr (`Illegal instruction`), so the probe's
+assignment carries a `2>/dev/null` of its own. A second process that waited on the
+`linux-x64` lock downloads and probes `linux-x64` once more before it reaches the
+baseline lock, where the ready slot ends its wait. The distribution's unzip, when no
+extractor is on `PATH`, lives in the install's staging directory, so every one of these
+installs fetches it again: apt or dnf can run twice in one call, and once more in such a
+waiter. (Both: source-checked, `install_locked` in `getty-bun.sh`, 2026-12-08; not
+executed.) Only the install path falls back; a
+`linux-x64` slot already published is taken by the fast path ("Limit: slot first",
+below). (The fallback, the silent stderr, no `linux-x64` slot or receipt, empty staging,
+the fast path afterwards, and exits 1 and 139 failing without a baseline request:
+executed, `bootstrap/test/sigill-fallback.test.ts`, a fixture `bun` that exits 132,
+under dash 0.5.12, 2026-12-08. A probe that dies by the signal itself (`kill -ILL $$`):
+executed once, a local copy of that test, dash 0.5.12, not in the suite; the shells'
+message: dash 0.5.12, bash 5.2.37 and BusyBox 1.37.0. A real CPU that reports AVX2 and
+lacks it: not checked.)
+
 **Limit: slot first on a CPU without AVX2.** The fast path never reads the CPU while a
 slot exists, so a `linux-x64` slot is taken on a CPU without AVX2 too: a `GETTY_HOME`
 shared between machines (a network or synced home), copied from another machine, or

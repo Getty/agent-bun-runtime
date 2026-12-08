@@ -326,6 +326,14 @@ pin_target() {
   pin_member=${_r#* }
 }
 
+# The pin line, slot and lock of $target.
+target_paths() {
+  pin_target
+  slot=$bun_root/$pin_version/$target
+  lock_dir=$bun_root/.locks/$pin_version/$target
+  lock=$lock_dir/.install.lock
+}
+
 # A pin with a platforms line that does not list this platform: do nothing, exit 0.
 undeclared() {
   if [ "$cmd" = status ]; then
@@ -897,6 +905,26 @@ json_string() {
 install() {
   set_install_end
   need_tools
+  install_target
+  # A linux-x64 Bun whose probe died with SIGILL (an avx2 flag the CPU does not honour: a
+  # hypervisor, a masked CPU) published nothing, and its lock is free again: the baseline
+  # build now installs under its own lock, within the same time limit, as getty-bun.ps1
+  # falls back on STATUS_ILLEGAL_INSTRUCTION. Silent, as there.
+  if [ -n "$sigill" ]; then
+    sigill=
+    target=linux-x64-baseline
+    target_paths
+    slot_state
+    case $state in
+      ready) return 0 ;;
+      mismatch) fail_mismatch ;;
+    esac
+    install_target
+  fi
+}
+
+# Installs $target into $slot under its lock $lock.
+install_target() {
   mkdir -p -- "$lock_dir" 2>/dev/null || fail "cannot create the lock directory $lock_dir"
   (: >>"$lock") 2>/dev/null || fail "cannot open the lock file $lock"
   # The lock is held only inside this group: fd 9 closes when the group ends, before
@@ -905,6 +933,7 @@ install() {
     install_locked
   } 9>>"$lock"
 }
+sigill=
 
 # Takes the exclusive flock(2) lock on fd 9, waiting at most $lock_wait seconds: exit 0
 # locked, 3 timed out, anything else failed. The lock belongs to the open file, which this
@@ -1000,8 +1029,18 @@ install_locked() {
   chmod 755 "$stage/slot/bin/bun" 2>/dev/null || fail "cannot chmod $stage/slot/bin/bun"
 
   # The same isolation as the entry's start below (main unsets BUN_OPTIONS and others).
-  _v=$("$stage/slot/bin/bun" --config=/dev/null --no-env-file --version </dev/null 2>/dev/null 9>&-) ||
+  # Exit 132 (128 + SIGILL) of linux-x64: nothing is published, staging and .installing
+  # go, and install retries with linux-x64-baseline once this group has closed the lock.
+  # The outer 2>/dev/null: dash and BusyBox sh report a Bun killed by a signal
+  # ("Illegal instruction") on the shell's own stderr, not on the probe's.
+  _v=$("$stage/slot/bin/bun" --config=/dev/null --no-env-file --version </dev/null 2>/dev/null 9>&-) 2>/dev/null || {
+    if [ "$?" -eq 132 ] && [ "$target" = linux-x64 ]; then
+      sigill=1
+      on_exit
+      return 0
+    fi
     fail "the Bun from $url does not run ($stage/slot/bin/bun --version failed); nothing was published"
+  }
   [ "$_v" = "$pin_version" ] ||
     fail "version mismatch: the Bun from $url reports '$(one_line "$_v")', pinned $pin_version; nothing was published"
 
@@ -1251,10 +1290,7 @@ fi
 
 bun_root=${home%/}/runtimes/bun # GETTY_HOME=/ gives /runtimes, not //runtimes
 detect_target
-pin_target
-slot=$bun_root/$pin_version/$target
-lock_dir=$bun_root/.locks/$pin_version/$target
-lock=$lock_dir/.install.lock
+target_paths
 staging_root=$bun_root/.staging
 
 case $cmd in

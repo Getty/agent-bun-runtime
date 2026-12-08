@@ -1,6 +1,11 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.sh: an install whose linux-x64 probe dies with SIGILL (a CPU
+    that reports avx2 and does not run it) now installs linux-x64-baseline
+    under its own lock, silently, as getty-bun.ps1 does on Windows. Consumers
+    re-render their starter. A published linux-x64 slot is still taken by the
+    fast path.
   - Output to a file opened for append is exact: main() writes stdout and
     stderr through write(2) at the descriptor's own position, so `>>` and
     `2>>` no longer gain NUL padding on payloads of 4 KB or more. A full

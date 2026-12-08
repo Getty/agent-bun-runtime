@@ -87,7 +87,9 @@ Linux and macOS (`getty-bun.sh`, from 0.2.0): `uname -sm` (`x86_64` -> `x64`,
 still selects `darwin-aarch64`). On Linux x64 the fast path takes the first slot that
 exists of `linux-x64`, then `linux-x64-baseline`, as on Windows; only with neither does
 it read the first `flags` line of `/proc/cpuinfo` (one `sed`, never a shell `read` loop:
-that cost 26 ms per hook): no `avx2` or unreadable -> baseline. macOS has `darwin-x64`
+that cost 26 ms per hook): no `avx2` or unreadable -> baseline. An install whose
+`linux-x64` probe exits 132 (SIGILL) publishes nothing; `linux-x64-baseline` then
+installs under its own lock, as on Windows (install path only, k12). macOS has `darwin-x64`
 and `darwin-aarch64`, no baseline. musl is not a target: detect it and fail with a
 message. A `# platforms` line in the pin block that does not list the OS ends `run`,
 `run-ready` and `ensure` with exit 0 before detection; `status` says `undeclared`.
