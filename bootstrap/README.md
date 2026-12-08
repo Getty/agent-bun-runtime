@@ -579,8 +579,11 @@ ran the entry unchanged.)
 
 ## POSIX starter: tools
 
-`getty-bun.sh` runs under any POSIX `sh` (tested with `dash` and `busybox sh`) on Linux
-and macOS. The fast path uses only shell builtins and `uname`, plus `sed` on Linux x64
+`getty-bun.sh` runs under any POSIX `sh` (tested with `dash` and `busybox sh`; under
+`busybox sh` BusyBox's own `unzip` is never the extractor, so an install under Debian's
+`busybox-static`, whose applets run before `PATH`, takes `bsdtar`, `python3` or the
+distribution's `unzip` package, as the `unzip` row below says) on Linux and macOS. The
+fast path uses only shell builtins and `uname`, plus `sed` on Linux x64
 while neither x64 slot exists and `/usr/sbin/sysctl` on an x64 macOS (below, "POSIX
 starter: targets"); `run-mcp` adds `sleep` while it waits and `awk` for its stub
 (below, "`run-mcp`"). An install also needs, on `PATH`:
