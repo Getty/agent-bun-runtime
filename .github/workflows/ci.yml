@@ -156,6 +156,21 @@ jobs:
           shellcheck bootstrap/getty-bun.sh
           # getty-bun.cmd is a cmd/sh polyglot: the sh half is what shellcheck reads.
           shellcheck -s sh bootstrap/getty-bun.cmd
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          # Release archive by exact version and checksum; with shellcheck on PATH
+          # actionlint also checks the run: blocks.
+          dir=$(mktemp -d)
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$dir/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $dir/$archive" | sha256sum -c -
+          tar xzf "$dir/$archive" -C "$dir" actionlint
+          "$dir/actionlint" -version
+          "$dir/actionlint" -color .github/workflows/*.yml
       - name: Starters are pure ASCII
         run: |
           # Windows PowerShell 5.1 reads a file without BOM in the ANSI code page; the sh
