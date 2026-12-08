@@ -1,0 +1,17 @@
+---
+class: standard
+completed: 2026-12-08T22:58:42Z
+created: 2026-11-26T21:23:37Z
+id: 39
+priority: low
+started: 2026-12-08T22:58:42Z
+status: done
+tags:
+- sdk
+title: 'Codecs: align how tool_input presence is detected'
+updated: 2026-12-08T22:58:42Z
+---
+
+Phase 2b windows review nit: src/codex.ts uses "tool_input" in input, src/claude-code.ts uses input.tool_input !== undefined. Same result for JSON input; align for clarity.
+
+Committed 74e8bdb on next-0.3.3 (local, not pushed); review PASS
