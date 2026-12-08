@@ -1,6 +1,12 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.ps1 removes every case variant of BUN_OPTIONS,
+    BUN_INSPECT_PRELOAD, BUN_INSPECT, BUN_INSPECT_CONNECT_TO, NODE_PATH,
+    NODE_COMPILE_CACHE, BUN_INTERNAL_WEBVIEW_HOST and
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH before it starts Bun, so a variant set
+    from Git Bash or MSYS (bun_options beside BUN_OPTIONS) no longer reaches
+    the entry. Consumers re-render their starter.
   - getty-bun.sh: an install whose linux-x64 probe dies with SIGILL (a CPU
     that reports avx2 and does not run it) now installs linux-x64-baseline
     under its own lock, silently, as getty-bun.ps1 does on Windows. Consumers

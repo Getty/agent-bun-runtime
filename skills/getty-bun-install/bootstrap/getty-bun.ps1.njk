@@ -856,12 +856,20 @@ function Invoke-GettyBun([string]$ScriptPath, [string[]]$Argv) {
         }
         [Environment]::SetEnvironmentVariable('GETTY_BUN_ENV_SAVED', '1')
     }
+    # Every case variant (k37): an inherited environment can hold BUN_OPTIONS and bun_options
+    # side by side (set from Git Bash, MSYS or Cygwin), Bun 1.4.5 on Windows reads either, and
+    # one removal by name takes only the first match. So once per variant found.
+    $envNames = @([Environment]::GetEnvironmentVariables().Keys)
     foreach ($name in @('BUN_OPTIONS', 'BUN_INSPECT_PRELOAD', 'BUN_INSPECT',
-            'BUN_INSPECT_CONNECT_TO', 'NODE_PATH', 'NODE_COMPILE_CACHE', 'BUN_INTERNAL_WEBVIEW_HOST')) {
-        [Environment]::SetEnvironmentVariable($name, [NullString]::Value)
+            'BUN_INSPECT_CONNECT_TO', 'NODE_PATH', 'NODE_COMPILE_CACHE', 'BUN_INTERNAL_WEBVIEW_HOST',
+            'BUN_RUNTIME_TRANSPILER_CACHE_PATH')) {
+        foreach ($envName in $envNames) {
+            if ($envName -ieq $name) { [Environment]::SetEnvironmentVariable($name, [NullString]::Value) }
+        }
     }
     # 0 turns Bun's transpiler cache off, where unset lets Bun write one into the user's
-    # cache directory for an entry that is not a bundle (k46); set, never removed, the same way.
+    # cache directory for an entry that is not a bundle (k46); set after its variants are gone,
+    # which a set alone would leave beside it.
     [Environment]::SetEnvironmentVariable('BUN_RUNTIME_TRANSPILER_CACHE_PATH', '0')
 
     $gettyHome = Get-GettyHome

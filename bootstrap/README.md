@@ -541,6 +541,21 @@ starter that finds the marker set (a nested one, or `getty-bun.ps1` forwarded to
 starts. `getty-bun.sh` keeps an empty value; on Windows an empty variable is an unset one.
 `bootstrap/test/user-env.test.ts` checks what the entry sees.
 
+**Case variants on Windows (k37).** Bun 1.4.5 on Windows reads these names in any case,
+and one Windows environment can hold several case variants side by side (`BUN_OPTIONS` and
+`bun_options`, set from Git Bash, MSYS or Cygwin), while one removal by name takes only the
+first match. So `getty-bun.ps1` removes every case variant of `BUN_OPTIONS`,
+`BUN_INSPECT_PRELOAD`, `BUN_INSPECT`, `BUN_INSPECT_CONNECT_TO`, `NODE_PATH`,
+`NODE_COMPILE_CACHE`, `BUN_INTERNAL_WEBVIEW_HOST` and `BUN_RUNTIME_TRANSPILER_CACHE_PATH`,
+the last before it sets it to `0`, which alone would leave the other variants beside it.
+`GETTY_BUN_ORIG_<name>` keeps only the variant Windows returns first for the name; the
+others are not saved (`getty-bun.ps1:858-862`). `getty-bun.sh` needs none of this: POSIX
+names are case-sensitive and Bun reads the exact ones. (Executed on the Windows test machine, Windows 11
+build 26300, Windows PowerShell 5.1.26100 and pwsh 7, `bootstrap/test/env-case.test.ts`
+(Windows legs): two and three case variants of `BUN_OPTIONS`, each a `--preload`, and of
+`BUN_RUNTIME_TRANSPILER_CACHE_PATH`; without the change a preload ran and the entry saw
+the caller's cache value. The other six names go through the same loop: source-checked.)
+
 Variables Bun reads that the starters keep, because they load no code (k40, k48):
 
 | Variable | Bun 1.4.5 source | Verdict |
