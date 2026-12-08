@@ -1,0 +1,18 @@
+---
+class: standard
+completed: 2026-12-08T20:58:30Z
+created: 2026-11-25T17:57:37Z
+id: 28
+priority: high
+started: 2026-12-08T20:58:30Z
+status: done
+tags:
+- sdk
+- phase-3a
+title: 'SDK: a git-commit pin gets no dist/ (decide before the 3a port)'
+updated: 2026-12-08T20:58:30Z
+---
+
+Found in k21. The package ships dist/ (JavaScript plus declarations, ADR 0006), built by prepack; dist/ is gitignored. ADR 0006/0008: until the first release consumers pin a git commit of Getty/agent-bun-runtime. A git dependency then has no dist/, unless the installer builds it (whether Bun runs prepare/prepack for a git dependency: not checked). briefing in phase 3a is the first consumer to hit this. Options: a prepare script (check what Bun does for git deps), a packed tarball of the commit as the build input, committed dist/, or a bun export condition to src/ (handoff B.1 warns against two implementations under different conditions). Decide before the 3a port; an ADR note if the pinning rule changes.
+
+2026-12-08 decision (abr run): closed as overtaken. Every consumer pins an npm version with integrity (skilletor, loadguard, ruler 0.3.0; thinktwice 0.3.1; agent-construction-kit 0.3.2); none pins a git commit; agent-irc has no dependency; briefing has no package.json. Reopen if a consumer needs a git pin.
