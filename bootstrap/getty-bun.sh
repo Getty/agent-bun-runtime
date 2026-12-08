@@ -1017,8 +1017,16 @@ install_locked() {
         fail "download of $url stopped after $dl_secs s at the install's time limit (lock wait + 270 s); the partial file stays and the next start resumes it"
       fi
     fi
+    # curl -sS writes one line; wget -nv several (the URL, then the reason): its last
+    # non-blank line
     _err=
-    if [ -s "$stage/download.err" ]; then _err=$(cat -- "$stage/download.err" 2>/dev/null); fi
+    if [ -s "$stage/download.err" ]; then
+      if [ "$fetcher" = curl ]; then
+        _err=$(cat -- "$stage/download.err" 2>/dev/null)
+      else
+        _err=$(sed -n '/[^[:space:]]/h; ${x;p;}' "$stage/download.err" 2>/dev/null)
+      fi
+    fi
     fail "download of $url failed ($fetcher exit $_rc): $(one_line "$_err")"
   fi
 
@@ -1069,8 +1077,10 @@ install_locked() {
 
 # Downloads $url into $part with the fetcher's extra arguments "$@" (resume); _rc is the
 # fetcher's exit code. -q (first) and --no-config: no ~/.curlrc or wgetrc changes the
-# download. It gets what is left of the install's time limit (dl_secs; curl --max-time,
-# wget under timeout --foreground) and does not start with less than 30 s left. The
+# download. wget runs with -nv, not -q, so a failure leaves its reason in download.err
+# (success adds one line there, which nobody reads). It gets what is left of the
+# install's time limit (dl_secs; curl --max-time, wget under timeout --foreground) and
+# does not start with less than 30 s left. The
 # fetcher runs under watch_job. Neither holds the lock (fd 9) nor the caller's stdin,
 # stdout or stderr.
 fetch() {
@@ -1083,7 +1093,7 @@ fetch() {
     set -- curl -q -fsS -L --connect-timeout 30 --speed-limit 1024 --speed-time 60 "$@" -o "$part" "$url"
     if [ -n "$dl_secs" ]; then set -- "$@" --max-time "$dl_secs"; fi
   else
-    set -- wget --no-config -q -T 60 "$@" -O "$part" "$url"
+    set -- wget --no-config -nv -T 60 "$@" -O "$part" "$url"
     if [ -n "$dl_secs" ] && timeout_fg; then set -- timeout --foreground "$dl_secs" "$@"; fi
   fi
   "$@" </dev/null >/dev/null 2>"$stage/download.err" 9>&- &

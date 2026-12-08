@@ -53,7 +53,10 @@ below are behavior.
   `getty-bun.sh` those of curl (http, https, file, ...) or, without curl, of wget (http,
   https, ftp; no file); `getty-bun.ps1` http, https and file. (file with curl: executed,
   CI 45589361806, scenario jobs linux-x64 139119150180 and linux-arm64 139119150223; the
-  wget path: not checked, the suite never runs it. file with `getty-bun.ps1`: executed,
+  wget path: the suite never runs it; by hand, GNU Wget 1.25.0 on Linux, a file mirror
+  ends in `failed (wget exit 1): <url>: Unsupported scheme.`. A failed wget download's
+  line ends with the last line of wget's own stderr, as a curl one ends with curl's
+  (k17; `bootstrap/test/wget-reason.test.ts`). file with `getty-bun.ps1`: executed,
   CI 45589361806, scenario jobs Windows PowerShell 5.1 139119150551 and PowerShell 7
   139119150607, and a local run with pwsh 7 on Linux, not in CI.)
 - `sha256`: the archive's SHA256, 64 lowercase hex digits, copied from the signature-
