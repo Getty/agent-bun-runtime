@@ -87,7 +87,7 @@ plugin: it needs neither the polyglot nor its dash workaround.
 
 ## What the codec delivers
 
-The release's README, "The Claude Code codec", has the table with the exact stdout.
+The release's `docs/sdk.md`, "The Claude Code codec", has the table with the exact stdout.
 
 - Events with rules: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
   `CwdChanged` (`old_cwd`, `new_cwd` in `native.input`), `PreCompact` (`trigger`,

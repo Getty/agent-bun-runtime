@@ -42,7 +42,9 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "docs/sdk.md",
+    "docs/upgrade.md"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

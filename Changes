@@ -1,6 +1,13 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - The getty-bun-install skill points to skilletor's docs/usage.md for
+    shipping a rendered skill in a plugin.
+  - The README is a first screen; the SDK reference moved to docs/sdk.md and
+    the development notes to docs/development.md. The npm package ships
+    docs/sdk.md and docs/upgrade.md; the README's other relative links
+    (plan, ADRs, Changes, bootstrap/, skills/) stay dead inside
+    node_modules.
 
 0.3.2     2026-12-07 21:21:08Z
   - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports
