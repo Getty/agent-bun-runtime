@@ -98,11 +98,12 @@ The release's README, "The Claude Code codec", has the table with the exact stdo
   `null`, is `HOOK_INPUT_INVALID`; `tool_input` and `tool_response` may be any JSON.
   `hostTurnId` is never set (Claude Code has no turn id); `tool.input` is what the model
   sent, only the keys it passed (recorded, 2.1.283).
-- `add-context` at `session-start-input`, `prompt-input`, `tool-result`,
-  `tool-batch-result` (`PostToolBatch`); not on `PreToolUse`, `CwdChanged` or
-  `PreCompact`. Claude Code caps each `additionalContext` and
-  `systemMessage` at 10,000 characters: a longer one is saved to a file and Claude gets
-  the path and a 2,000-character preview. The codec does not enforce the cap.
+- `add-context` at `session-start-input`, `prompt-input`, `tool-result` (`PreToolUse`
+  and `PostToolUse`), `tool-batch-result` (`PostToolBatch`); not on `CwdChanged` or
+  `PreCompact`. One `add-context` per list (the core rejects a second). Claude Code caps
+  each `additionalContext` and `systemMessage` at 10,000 characters: a longer one is
+  saved to a file and Claude gets the path and a 2,000-character preview. The codec does
+  not enforce the cap.
 - `PreToolUse`: `tool-permission` `allow`, `deny` or `ask`. `allow` still leaves the
   user's deny and ask rules in force; the reason of an `allow` goes to the debug log, of
   a `deny` to Claude, of an `ask` to the permission prompt. `tool-input` alone writes
@@ -111,6 +112,12 @@ The release's README, "The Claude Code codec", has the table with the exact stdo
   mode can deny the changed call"; executed by loadguard on 2.1.283, the rewritten
   command ran). With `tool-permission` `allow` or `ask` both go into one output (what
   `AskUserQuestion` and `ExitPlanMode` need); with `deny` it is unsupported.
+- `PreToolUse` with `add-context` at `tool-result`: tells the model something without
+  deciding; alone, the call goes on as without the hook. It also goes beside any
+  decision and beside `tool-input` (not both with `deny`), in one output; with `deny`
+  the model gets the reason and the context. Claude Code puts it next to the call's
+  result (executed through the codec on 2.1.339 in `-p`, Linux x64: alone, with
+  `allow`, with `deny`).
 - `notify-user`: top-level `systemMessage`, a warning shown to the user, on every event
   with rules but `PreCompact`, also beside another effect. On `CwdChanged` it is only a
   brief terminal notification in interactive sessions (skilletor measured on 2.1.322: in

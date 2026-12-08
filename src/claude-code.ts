@@ -73,9 +73,14 @@ const EVENTS: Readonly<Record<ClaudeCodeEvent, EventRule>> = {
   // Schema cc@331045181 (tool_name, tool_input, tool_use_id, mcp_server an optional
   // object {name, source}, cc@331042534); built at cc@344148346. tool_input is the
   // schema's any-value type and depends on the tool (hooks.md:1882-1909): not checked.
-  // Claude Code also takes additionalContext here (hooks.md:2094), but the vocabulary's
-  // `tool-result` placement is PostToolUse's (ADR 0009), so this codec does not offer it.
+  // additionalContext goes "next to the tool result", as on PostToolUse (hooks.md:1190 and
+  // :2097 of the 2026-12-08 fetch; k84), so the placement is the same `tool-result`.
+  // Source-checked on 2.1.332: the runner yields a `hook_additional_context` attachment
+  // for every hook result that has one, whatever its permissionDecision (cc@344343079),
+  // and the tool loop keeps it in the call's messages (cc@344391560), which the deny path
+  // returns with the denial's tool_result; a subagent with delegated observation drops it.
   PreToolUse: {
+    placement: "tool-result",
     tool: true,
   },
   // Schema cc@331046105 (as PreToolUse plus tool_response, any value, and duration_ms, a
@@ -233,12 +238,21 @@ function stringField(input: Readonly<Record<string, unknown>>, key: string): str
  *   `systemMessage` goes to Claude on the next turn and is not shown (hooks.md:4301): the
  *   codec cannot see that setting, a plugin must not declare a `notify-user` hook async.
  * - `add-context` at the event's one placement (`SessionStart` session-start-input,
- *   `UserPromptSubmit` prompt-input, `PostToolUse` tool-result, `PostToolBatch`
- *   tool-batch-result): `hookSpecificOutput`
+ *   `UserPromptSubmit` prompt-input, `PreToolUse` and `PostToolUse` tool-result,
+ *   `PostToolBatch` tool-batch-result): `hookSpecificOutput`
  *   `{"hookEventName":"<event>","additionalContext":<text>}` (hooks.md:1167-1186; output
  *   schema `NM`, cc@338275692; `PostToolBatch` hooks.md:2571-2584 of the 2026-11-30
  *   fetch, cc@338280687). On `PostToolBatch` the model got it once, after the batch's
  *   tool results (executed on 2.1.332 in `-p`, Linux x64, k75).
+ * - `add-context` on `PreToolUse`, alone or beside `tool-permission` (any decision) or
+ *   `tool-input`: one `hookSpecificOutput` (hooks.md:2097, example :2102-2114 of the
+ *   2026-12-08 fetch). It tells the model something without deciding: the call goes on
+ *   as without the hook. Executed through this codec and `main()` on Claude Code 2.1.339
+ *   in `-p`, Linux x64, isolated home, 2026-12-08 (k84): alone (the call allowed by a
+ *   rule), with `allow`, and with `deny`, the model reported the context's text, and the
+ *   transcript held it as a `hook_additional_context` attachment just before the call's
+ *   `tool_result` (with `deny`, the denial). With `deny` the model gets the reason and
+ *   the context both. `ask` and `tool-input` beside it are source-checked only.
  * - `tool-permission` on `PreToolUse`: `permissionDecision` `allow`, `deny` or `ask` and,
  *   when the effect has one, `permissionDecisionReason` (hooks.md:2085-2098; enum `U_`
  *   cc@338275648, branch cc@338276422). The core requires a reason for `deny`. `allow`
@@ -273,7 +287,7 @@ function stringField(input: Readonly<Record<string, unknown>>, key: string): str
  *   surrogates. What later stages (the transcript, the API request) do with such a string
  *   is not checked.
  * - `HOOK_EFFECT_UNSUPPORTED` (stage `encode`) for another placement, for `add-context`
- *   on `PreToolUse`, `CwdChanged` or `PreCompact`, for `tool-permission` or `tool-input`
+ *   on `CwdChanged` or `PreCompact`, for `tool-permission` or `tool-input`
  *   on any event but `PreToolUse`, for `tool-input` with a `deny`, for `notify-user` on
  *   `PreCompact`, for `compaction-instructions` on any event but `PreCompact`, beside
  *   another effect, or with a text that is empty or starts with `{` after `trim()`, for

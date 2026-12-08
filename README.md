@@ -322,7 +322,7 @@ Code 2.1.283, loadguard k7), which the fixtures reuse, and, for `PreCompact` and
 |---|---|---|---|
 | `SessionStart` | `hostSessionId` from `session_id`, `hostWorkingDirectory` from `cwd` | `no-decision`; `add-context` at `session-start-input`; `notify-user` | Nothing; `{"systemMessage":…,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":…}}` and LF |
 | `UserPromptSubmit` | As `SessionStart` | `no-decision`; `add-context` at `prompt-input`; `notify-user` | Nothing; the same object with `UserPromptSubmit` |
-| `PreToolUse` | As `SessionStart`, plus `tool` from `tool_name` and `tool_input` | `no-decision`; `tool-permission` `allow`, `deny` or `ask`; `tool-input`; `notify-user` | Nothing; `{"systemMessage":…,"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":…,"permissionDecisionReason":…,"updatedInput":…}}` and LF |
+| `PreToolUse` | As `SessionStart`, plus `tool` from `tool_name` and `tool_input` | `no-decision`; `tool-permission` `allow`, `deny` or `ask`; `tool-input`; `add-context` at `tool-result` (from 0.3.3, k84); `notify-user` | Nothing; `{"systemMessage":…,"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":…,"permissionDecisionReason":…,"updatedInput":…,"additionalContext":…}}` and LF |
 | `PostToolUse` | As `PreToolUse` | `no-decision`; `add-context` at `tool-result`; `notify-user` | Nothing; the `SessionStart` object with `PostToolUse` |
 | `CwdChanged` | As `SessionStart`; `old_cwd` and `new_cwd` in `native.input` | `no-decision`; `notify-user` | Nothing; `{"systemMessage":…}` and LF |
 | `PreCompact` | As `SessionStart`; `trigger` and `custom_instructions` in `native.input` | `no-decision`; `compaction-instructions`, alone | Nothing; the text and LF, not JSON |
@@ -357,8 +357,12 @@ list.
 - `tool-permission` `allow` still leaves the user's deny and ask rules in force; the
   reason of an `allow` goes to the debug log only, of a `deny` to Claude, of an `ask` to
   the permission prompt.
-- `add-context` on `PreToolUse` (which Claude Code would place next to the tool result)
-  or on `CwdChanged`, any other placement, `tool-permission` or `tool-input` on another
+- `add-context` on `PreToolUse` (from 0.3.3, k84) goes to `additionalContext`, which
+  Claude Code places next to the tool result, alone or beside any `tool-permission`: with
+  `deny` the model gets the reason and the context (executed on Claude Code 2.1.339 in
+  `-p`, Linux x64, 2026-12-08, through this codec and `main()`: alone, with `allow` and
+  with `deny`; with `ask` source-checked only).
+- `add-context` on `CwdChanged`, any other placement, `tool-permission` or `tool-input` on another
   event, or any other effect kind is `HOOK_EFFECT_UNSUPPORTED`. Text with an unpaired
   UTF-16 surrogate is written as a `\u` escape and delivered: Claude Code reads hook
   stdout with `JSON.parse`, which accepts it (what happens to it after that is not

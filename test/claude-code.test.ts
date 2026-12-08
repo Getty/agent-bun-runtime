@@ -67,7 +67,7 @@ const OWN_PLACEMENT: Record<string, Placement | undefined> = {
   SessionStart: "session-start-input",
   UserPromptSubmit: "prompt-input",
   PostToolUse: "tool-result",
-  PreToolUse: undefined,
+  PreToolUse: "tool-result",
   CwdChanged: undefined,
   PreCompact: undefined,
   PostToolBatch: "tool-batch-result",
@@ -637,8 +637,8 @@ describe("encode: what an event cannot deliver is HOOK_EFFECT_UNSUPPORTED", () =
     }
   });
 
-  test("add-context on PreToolUse, CwdChanged and PreCompact at any placement", () => {
-    for (const event of ["PreToolUse", "CwdChanged", "PreCompact"]) {
+  test("add-context on CwdChanged and PreCompact at any placement", () => {
+    for (const event of ["CwdChanged", "PreCompact"]) {
       for (const placement of PLACEMENTS) unsupported(() => encode([addContext(placement)], fixtureOf(event)));
     }
   });

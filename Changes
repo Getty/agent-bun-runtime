@@ -23,6 +23,11 @@ Revision history for agent-bun-runtime
   - getty-bun.sh: a failed wget download ends its failure line with the last
     line of wget's own stderr (the reason), as a curl one ends with curl's;
     wget runs with -nv instead of -q. Consumers re-render their starter.
+  - Claude Code PreToolUse now delivers add-context at tool-result (it was
+    HOOK_EFFECT_UNSUPPORTED), alone or beside allow, ask or deny; the model
+    gets it next to the call's result. Consumers' conformance suites
+    (@getty/agent-bun-runtime/testing) gain PreToolUse add-context rows.
+    Codex is unchanged.
 
 0.3.2     2026-12-07 21:21:08Z
   - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports

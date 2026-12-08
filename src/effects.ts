@@ -3,10 +3,10 @@ import { AgentRuntimeError } from "./errors.js";
 /**
  * Where added context reaches the model (handoff 6.2, cut to 0.1.0): the input of a new
  * session (`SessionStart`), of a subagent that is starting (`SubagentStart`), of the
- * prompt the user submitted (`UserPromptSubmit`), the result of a tool that ran
- * (`PostToolUse`), or once after the results of all tool calls of a batch, before the
- * next model request (`PostToolBatch`). A codec delivers a placement only for the events
- * that support it. May gain members in a minor release.
+ * prompt the user submitted (`UserPromptSubmit`), next to the result of a tool call
+ * (`PreToolUse`, `PostToolUse`), or once after the results of all tool calls of a
+ * batch, before the next model request (`PostToolBatch`). A codec delivers a placement
+ * only for the events that support it. May gain members in a minor release.
  */
 export type ContextPlacement =
   | "session-start-input"
