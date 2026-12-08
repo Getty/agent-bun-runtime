@@ -1,6 +1,10 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - Output to a file opened for append is exact: main() writes stdout and
+    stderr through write(2) at the descriptor's own position, so `>>` and
+    `2>>` no longer gain NUL padding on payloads of 4 KB or more. A full
+    non-blocking pipe is retried until the reader drains it; no byte is lost.
 
 0.3.2     2026-12-07 21:21:08Z
   - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports

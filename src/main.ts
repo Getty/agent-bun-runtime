@@ -3,7 +3,7 @@ import type { Env, HookContext } from "./context.js";
 import { validateEffects, type HookEffect } from "./effects.js";
 import { AgentRuntimeError, type ErrorCode, type ErrorStage } from "./errors.js";
 import { readJsonObject } from "./input.js";
-import { writeOutput, writeStdout, type OutputWriter } from "./output.js";
+import { writeFd, writeOutput, writeStdout, type OutputWriter } from "./output.js";
 
 /**
  * The plugin's logic for one invocation: one effect, or a non-empty list with at most one
@@ -139,7 +139,7 @@ async function report(writeError: (text: string) => unknown, error: unknown): Pr
 }
 
 async function writeStderr(text: string): Promise<void> {
-  await Bun.write(Bun.stderr, text);
+  await writeFd(2, new TextEncoder().encode(text));
 }
 
 function describeValue(value: unknown): string {
