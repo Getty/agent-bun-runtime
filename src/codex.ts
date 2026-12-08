@@ -223,7 +223,7 @@ export const codex: HookCodec = defineCodec("codex", {
       throw inputInvalid(`Codex ${event} input: ${key} is ${typeName(value)}, expected a string`);
     }
     const toolName = stringField(input, "tool_name");
-    const hasTool = lifts.includes("tool_name") && toolName !== undefined && "tool_input" in input;
+    const hasTool = lifts.includes("tool_name") && toolName !== undefined && input.tool_input !== undefined;
     return createInvocation({
       host: HOST,
       nativeEvent: event,
