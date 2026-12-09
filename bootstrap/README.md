@@ -965,8 +965,8 @@ first) and `zsh` as `sh`, with mawk 1.3.4 and BusyBox `awk`: the scenario rows o
 `"method"` inside the arguments in both key orders, `ping`, an unknown method, garbage
 and end of input; TERM, INT and HUP in the stub ended it within 2 ms (exit 143, 130,
 129 by the signal), during the wait within about 0.2 s. In CI: executed, CI 46055182446
-at `dce4797`, `bootstrap/test/run-mcp.test.ts` on the four POSIX scenario legs: the
-ready, missing-slot, missing-entry, stub and signal rows on linux-x64 and linux-arm64
+(on the pre-rebase `dce4797`, now `f3d83b0` on main), `bootstrap/test/run-mcp.test.ts`
+on the four POSIX scenario legs: the ready, missing-slot, missing-entry, stub and signal rows on linux-x64 and linux-arm64
 with the runner's `awk`, and on `macos-15` and `macos-15-intel` with the runner's `awk`
 (the one-true-awk of macOS: source-checked, the runner-image READMEs list no gawk; no CI
 step records which awk ran); on all four the stub transcript also under bash and zsh as
@@ -1200,7 +1200,7 @@ every hook that runs before the install, so the line names the first candidate,
 request and no `GETTY_HOME` afterwards, also while another process holds the install
 lock; a ready slot runs as `run` with the same streams, exit code and arguments; a
 `mismatch` slot, a relative `GETTY_HOME`, ARM64 simulated through
-`PROCESSOR_ARCHITECTURE` and a missing entry fail with exit 1 and one line. The line
+`PROCESSOR_ARCHITECTURE` and no entry argument fail with exit 1 and one line. The line
 names `windows-x64` there because the runner's CPU has AVX2; a CPU without it: not
 checked.)
 
@@ -1327,8 +1327,8 @@ passed `-x`, `-x`, `foo`, `--`, `-`, `-File`, `-Command`, `a b`, `-x`, `y` for
 `-x -x:foo -- - --% -File -Command 'a b' -x: y`; this one passes
 `-x`, `-x:foo`, `--`, `-`, `--%`, `-File`, `-Command`, `a b`, `$x`, `-x:`, `y`, `-x:$true`,
 `-args` and the empty string as given, `-f` abbreviated works, and `&` inside `-Command`
-falls back. On Windows: executed, CI 46031834399, Windows PowerShell 5.1 and pwsh 7
-legs: the list `-x`, `-x:foo`, `--`, `--%`, `-File`, `-Command`, `x`, `-Command x`,
+falls back. On Windows: executed, CI 46031834399 and 46035250753, Windows PowerShell 5.1
+and pwsh 7 legs: the list `-x`, `-x:foo`, `--`, `--%`, `-File`, `-Command`, `x`, `-Command x`,
 `-NoProfile`, `-ExecutionPolicy`, `Bypass`, `-Verbose`, `-ErrorAction:Stop`, `-Debug`,
 the empty string, `-x:`, `c"d` and `e\` reached the entry unchanged, as a whole, each
 alone and through the Git Bash forwarding (`bootstrap/test/entry-args.test.ts`); the
@@ -1635,7 +1635,7 @@ in `hooks.json`:
   (`-Command`, `x`); with Git Bash as the hook shell the same list arrived unchanged
   (executed, CI 46031834399 and 46035250753, `bootstrap/test/polyglot.test.ts`;
   `cmd.exe /d /c` running the `.cmd` itself: checked there for stdin, stdout and exit
-  code only, with no argument list; where PowerShell loses them: not checked). That any
+  code only, with no dash arguments; where PowerShell loses them: not checked). That any
   argument beginning with `-` and containing a blank splits so: derived from `-Command x`,
   the one such argument run. So a polyglot line passes neither `--%` nor such an
   argument; plus the Windows limits of `-File` above (no lone `-`, nothing beginning with
@@ -1737,8 +1737,8 @@ byte for byte with exit 7, the entry's arguments (but `'--%'` and `'-Command x'`
 arguments above; `--name`, `--name=value` and `--name=a:b` among them: executed, CI
 46055182446, the same legs and test), exit 3 without `CLAUDE_PLUGIN_ROOT` and a starter
 failure as exit 1; `cmd.exe /d /c getty-bun.cmd` passed stdin and stdout byte for byte
-with exit 7, with no argument list. Not checked: an argument list given to
-`cmd.exe /d /c` directly, exit 2 through the PowerShell tail, a host that keeps stdin
+with exit 7, with no dash arguments (`run entries/echo.ts 7`). Not checked: dash arguments
+given to `cmd.exe /d /c` directly, exit 2 through the PowerShell tail, a host that keeps stdin
 open through the polyglot, and the cost of the extra PowerShell start on a desktop: a
 windows-developer card.)
 

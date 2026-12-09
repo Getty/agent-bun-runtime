@@ -1,6 +1,10 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - The consumer skills and the bootstrap README state the Windows
+    argument rules as executed: no dash arguments through -File (CI run
+    46035250753 on PowerShell 5.1 and pwsh 7), and no entry argument for
+    the missing-entry failure; the run labels name the commits on main.
   - Documented as a deliberate difference of the Windows starter: after
     publishing, getty-bun.ps1 probes bun.exe once more and exits 1 with a
     getty-bun: line if it does not run (antivirus can hold or quarantine it);

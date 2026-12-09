@@ -353,7 +353,7 @@ Bash is not installed (`"shell": "powershell"` selects it explicitly). So the li
   anything else. Keep `&`, `|`, `<`, `>`, `^` and `%` out of the line: on Windows
   `cmd.exe` reads the arguments. Keep `--%` and `-` arguments containing a blank out too:
   under a PowerShell hook shell `'--%'` was lost and `'-Command x'` split (executed,
-  agent-bun-runtime CI 46031834399); no lone `-`, nothing beginning with `-:`
+  agent-bun-runtime CI 46031834399 and 46035250753); no lone `-`, nothing beginning with `-:`
   ([contract.md](contract.md), "Entry arguments pass through unchanged (from 0.2.0)").
 - **Linux/macOS-only plugins** keep the `sh` lines of
   [the first section](#run-hooks-through-the-starter), shell or exec form. Exec form
@@ -375,7 +375,7 @@ Evidence:
   installed on that machine); with BusyBox 1.37.0 and zsh 5.9 installed all 20 passed
   (`bootstrap/README.md`). The PowerShell `exit` tail, run by the windows worker with
   pwsh 7.7.0 on Linux: `sh -c 'exit 2'` as last command gave 1, with the tail 2.
-- **Executed in CI 46031834399, Windows:** the same test with PowerShell 5.1, PowerShell 7
+- **Executed in CI 46031834399 and 46035250753, Windows:** the same test with PowerShell 5.1, PowerShell 7
   and Git Bash as the hook shell, plus `cmd.exe /d /c` on the `.cmd`: stdin and stdout byte
   for byte and the entry's exit code passed in all; the `-` arguments passed under Git
   Bash, while under both PowerShells `'--%'` was lost and `'-Command x'` arrived split
@@ -471,7 +471,7 @@ starter).
 
 **What `run-mcp` does** (0.2.0, as specified in agent-bun-runtime `docs/plan.md`, "Rework
 after the hub review"; starter side executed, `bootstrap/test/run-mcp.test.ts`, locally on
-Linux `sh` and in agent-bun-runtime CI 46055182446 at `dce4797`, 23 of 23 jobs green, on
+Linux `sh` and in agent-bun-runtime CI 46055182446 (pre-rebase `dce4797`, now `f3d83b0` on main), 23 of 23 jobs green, on
 linux-x64, linux-arm64, `macos-15` and `macos-15-intel` under `sh`: `ready` execs under the
 same PID, the wait with a concurrent `ensure`, the stub transcript with `server/discover`,
 signals, the fallback causes, a missing entry file that gets the stub; not run under Claude

@@ -10,7 +10,7 @@ Target: native Windows **without** Git Bash. **Measured**: the windows-developer
 `umgebung.md`; Claude Code 2.1.287, Windows 11 25H2, PowerShell 5.1.26100).
 **Documented**, **source-checked**: host docs and source, mostly read by the hub finding
 `docs/windows-referenzen.md` in `agent-developer` (commits pinned there); for our own
-code, `getty-bun.ps1` at `8fc6133` with its line. **Executed**: "scenario N" is that
+code, `getty-bun.ps1` at `f814faa` with its line. **Executed**: "scenario N" is that
 scenario of `bootstrap/test/scenarios.test.ts`, run on the 5.1 and 7 legs of CI
 45603412444; other CI runs are named. All other evidence, unchecked parts included, is in
 [bootstrap/README.md](../../../bootstrap/README.md), "Windows starter". Anything else is

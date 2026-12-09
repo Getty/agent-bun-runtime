@@ -118,11 +118,11 @@ source-checked, **not executed under Codex**:
   consumes, with or without a starter
   (executed against a raw Bun 1.4.5, `bootstrap/test/entry-args.test.ts`, Linux `sh`);
   and a lone `-` or anything beginning with `-:`, which `-File` can reject before the
-  starter runs (exit 1; Windows PowerShell 5.1 rejected a lone `-`, CI 46027293350 and
-  46031834399; `-:foo` failed pwsh 7 and passed 5.1, CI 46031834399; all executed,
-  called directly, not through `commandWindows`). The `-File` path passed the
-  rest of the list on the Windows CI legs of that test (CI 46031834399; `--name`,
-  `--name=value` and `--name=a:b` added, CI 46055182446); the
+  starter runs (exit 1; Windows PowerShell 5.1 rejected a lone `-`, CI 46027293350,
+  46031834399 and 46035250753; `-:foo` failed pwsh 7 and passed 5.1, CI 46031834399 and
+  46035250753; all executed, called directly, not through `commandWindows`). The `-File`
+  path passed the rest of the list on the Windows CI legs of that test (CI 46031834399
+  and 46035250753; `--name`, `--name=value` and `--name=a:b` added, CI 46055182446); the
   `commandWindows` line itself in a PowerShell session: not checked.
 
 ## Hook facts that shape the adapter
