@@ -79,8 +79,11 @@ rest, curl `--max-time` or wget under `timeout --foreground`; the `.part` stays;
   `run` passes the entry's code through unchanged, 2 included. On Windows that code is
   0-255: Bun 1.4.5 itself exits with the low byte.
 - **Same behavior.** Both starters pass the same scenario suite with the same exit
-  codes and the same `status` JSON keys. A difference is a bug in one of them; open:
-  the second `bun --version` probe after publish, only in `getty-bun.ps1` (`k19`).
+  codes and the same `status` JSON keys. A difference is a bug in one of them, with one
+  deliberate exception (`k19`): `getty-bun.ps1` probes `bun --version` once more after
+  publish and exits 1 if the published `bun.exe` does not run (antivirus can hold or
+  quarantine it); the slot stays published, the next call takes the fast path.
+  `getty-bun.sh` gets no such probe: POSIX has no such hazard to report.
 
 ## Target detection
 

@@ -141,11 +141,13 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 - Probe `bun.exe --version` in staging, before publish. Retry a failed probe once after
   about 1 s (antivirus may hold a fresh `.exe`), never a timed-out one (source-checked,
   `getty-bun.ps1:526-532`, `:650`; the retry is not checked).
-- Open difference from "identical behavior" (card `k19`): `getty-bun.ps1` probes the
-  published `bun.exe` a second time after releasing the lock and fails with exit 1,
+- Deliberate difference from `getty-bun.sh` (decided on `k19`): `getty-bun.ps1` probes
+  the published `bun.exe` a second time after releasing the lock and fails with exit 1,
   leaving the slot as published, if that probe does not pass; the next call takes the
-  fast path (source-checked, `getty-bun.ps1:675-681`). `getty-bun.sh` and the README
-  have no such second probe.
+  fast path (source-checked, `getty-bun.ps1:675-681`). Why Windows only: antivirus can
+  hold or quarantine a freshly published `bun.exe`, and the probe reports that once;
+  `getty-bun.sh` has no such probe and gets none. README, Windows starter, "Probe after
+  publish".
 
 ## Lock and publish
 

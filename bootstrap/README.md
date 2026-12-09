@@ -1154,6 +1154,18 @@ on Linux, not in CI. The error-mode calls run, best effort, in every install of 
 45572032454; that they took effect and keep a crash dialog away, the probe retry and the
 rename and archive move retries: not checked.)
 
+**Probe after publish: a deliberate difference (k19).** Once the slot is renamed into
+place, `getty-bun.ps1` removes `.installing`, releases the lock, removes its staging
+directory and runs the same `bun.exe --version` probe (the same flags, bounds and one
+retry) on the published `bun.exe`. If that probe does not pass, the call fails with exit
+1 and one `getty-bun: ` line naming the executable and saying that the slot stays as
+published: nothing is removed or repaired, so the next call takes the fast path and the
+failure shows once. The reason is Windows-only: antivirus can hold or quarantine a
+`bun.exe` just renamed into the slot, and the probe reports that once, as a starter line,
+instead of leaving it to the entry's first start. `getty-bun.sh` deliberately has no such
+probe: POSIX has no such hazard to report. (Decided on k19; source-checked,
+`getty-bun.ps1:685-691`; a probe that fails after publish: not checked.)
+
 **Lock and `.installing`.** `.install.lock` is opened with `FileShare.None`; a sharing
 or lock violation means held and is retried every 200 ms until `GETTY_BUN_LOCK_WAIT`
 runs out, any other error fails. The Windows values of the two OS-specific fields:

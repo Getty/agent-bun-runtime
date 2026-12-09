@@ -153,11 +153,14 @@ getty-bun.ps1 <same commands>         identical behavior and exit codes
   does not match fails closed with a message; it is never overwritten. `bun --version` is
   compared with the pin only during install, before publish, so a binary replaced after
   publish is not detected by the fast path.
-- Open difference from "identical behavior" (card `k19`): `getty-bun.ps1` probes the
-  published `bun.exe` a second time after it has released the lock, and fails with exit 1
-  if that probe does not pass, leaving the slot as published; the next call takes the
-  fast path (source-checked, `bootstrap/getty-bun.ps1:675-681`). `getty-bun.sh` and
-  `bootstrap/README.md` have no such second probe.
+- Deliberate Windows difference from "identical behavior" (card `k19`, decided for
+  0.3.3): `getty-bun.ps1` probes the published `bun.exe` a second time after it has
+  released the lock, and fails with exit 1 if that probe does not pass, leaving the slot
+  as published; the next call takes the fast path (source-checked,
+  `bootstrap/getty-bun.ps1:685-691`). The reason is Windows-only: antivirus can hold or
+  quarantine a freshly published `bun.exe`, and the probe reports that once.
+  `getty-bun.sh` has no such probe and gets none (`bootstrap/README.md`, "Probe after
+  publish").
 - Target on the fast path: from 0.2.0 `getty-bun.sh` on x64 takes the first slot that exists
   of `<os>-x64`, then `<os>-x64-baseline`, and reads `/proc/cpuinfo` only when neither
   exists (before 0.2.0 it detected on every call). `getty-bun.ps1` on x64 does not detect the CPU: it takes the first

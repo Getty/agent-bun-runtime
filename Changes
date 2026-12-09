@@ -1,6 +1,10 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - Documented as a deliberate difference of the Windows starter: after
+    publishing, getty-bun.ps1 probes bun.exe once more and exits 1 with a
+    getty-bun: line if it does not run (antivirus can hold or quarantine it);
+    getty-bun.sh has no such probe. No starter code changes.
   - getty-bun.ps1 puts bun.exe into a job object that ends with PowerShell,
     so a host that kills powershell.exe by its PID no longer leaves Bun
     running. The helper class is compiled once per CLR into
