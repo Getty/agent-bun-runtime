@@ -1,6 +1,13 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.ps1 puts bun.exe into a job object that ends with PowerShell,
+    so a host that kills powershell.exe by its PID no longer leaves Bun
+    running. The helper class is compiled once per CLR into
+    GETTY_HOME\cache\getty-bun\job1-clr<N>.dll by ensure and after an
+    install; run and run-ready only load it, and without it run Bun as
+    before. Bun's own children stay out of the job. Consumers re-render
+    their starter.
   - getty-bun.sh and getty-bun.ps1 stage each install in
     runtimes/bun/.staging/<version>/<target>/<id>/, and the holder of the
     target's lock first removes that target's whole staging directory, so the

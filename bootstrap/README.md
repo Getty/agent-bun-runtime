@@ -591,7 +591,7 @@ first match. So `getty-bun.ps1` removes every case variant of `BUN_OPTIONS`,
 `NODE_COMPILE_CACHE`, `BUN_INTERNAL_WEBVIEW_HOST` and `BUN_RUNTIME_TRANSPILER_CACHE_PATH`,
 the last before it sets it to `0`, which alone would leave the other variants beside it.
 `GETTY_BUN_ORIG_<name>` keeps only the variant Windows returns first for the name; the
-others are not saved (`getty-bun.ps1:865-869`). `getty-bun.sh` needs none of this: POSIX
+others are not saved (`getty-bun.ps1:978-983`). `getty-bun.sh` needs none of this: POSIX
 names are case-sensitive and Bun reads the exact ones. (Executed on the Windows test machine, Windows 11
 build 26300, Windows PowerShell 5.1.26100 and pwsh 7, `bootstrap/test/env-case.test.ts`
 (Windows legs): two and three case variants of `BUN_OPTIONS`, each a `--preload`, and of
@@ -1068,7 +1068,7 @@ call is `[Environment]::GetCommandLineArgs()` in `Get-Arguments` (a `-File` star
 `[Environment]::GetEnvironmentVariable` at the head of `Invoke-GettyBun` (a call from
 another script or session) or `[System.Exception]::new` in `Fail` (a usage error); before
 them run only operations on core types and no inner `catch` that could swallow a refusal
-(source-checked, `getty-bun.ps1:34`, `:818`, `:865`, `:977`). A change that puts a write,
+(source-checked, `getty-bun.ps1:34`, `:931`, `:978`, `:1094`). A change that puts a write,
 a Bun start or such a `catch` ahead of them breaks the assumption;
 `bootstrap/test/constrained-language.test.ts` guards it: `run`, `status` and `ensure`,
 each with a ready slot planted and on an empty `GETTY_HOME`, exit 1 with a `getty-bun:`
@@ -1112,7 +1112,7 @@ lock. ARM64 fails as an unsupported target. (The `Add-Type` check and the ARM64 
 simulated through `PROCESSOR_ARCHITECTURE`: executed, CI 45572032454; there the check
 chose `windows-x64`, logged as `target windows-x64` by both per-hook cost jobs after a
 fresh `ensure` (jobs 139060757366 and 139060757556). The illegal-instruction fallback:
-source-checked (`getty-bun.ps1:694-711`), a local run with pwsh 7 on Linux and a
+source-checked (`getty-bun.ps1:702-719`), a local run with pwsh 7 on Linux and a
 fixture probe that exits with that code, not in CI. A real CPU without AVX2: not
 checked.)
 
@@ -1127,7 +1127,7 @@ tampered receipt or a missing or empty `bun.exe`, and `missing`: executed, CI
 45572032454. The slot order, a mismatching `windows-x64` slot not skipped for a ready
 baseline one, and `status` with neither slot: executed, CI 46035250753, the Windows
 PowerShell 5.1 and pwsh 7 legs, `bootstrap/test/fast-target.test.ts`, with planted slots.
-The own-functions-only rule: source-checked (`getty-bun.ps1:192-227`, `:834-952`), a
+The own-functions-only rule: source-checked (`getty-bun.ps1:192-227`, `:947-1069`), a
 local run with pwsh 7 on Linux, not in CI.)
 
 **Limit: a CPU that loses AVX2.** The fast path does not detect the CPU, so a slot
@@ -1362,8 +1362,100 @@ above `Get-Arguments` in `getty-bun.ps1`.)
 
 **Limit: no console of its own.** Bun starts with `CreateNoWindow`, so no console
 window opens for a hook. The trade-off: Ctrl+C in the host's console does not reach
-Bun, and Bun survives a kill of `powershell.exe`. Both are to be measured on a real host
-before phase 3a. (Not checked.)
+Bun; to be measured on a real host before phase 3a. (Not checked.)
+
+**Bun ends with the starter (k13).** A host that ends `powershell.exe` by its PID alone
+(`TerminateProcess`, a hook timeout that does not end the tree) used to leave `bun.exe`
+running. `getty-bun.ps1` now puts `bun.exe` into a job object right after starting it:
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and the only handle to the job is PowerShell's own,
+never closed, so when PowerShell ends, however it ends, Windows ends `bun.exe`.
+`JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK` keeps the processes Bun starts out of that job, so
+this job never ends them (documented, `JOBOBJECT_BASIC_LIMIT_INFORMATION`; not executed apart); whether
+such a child outlives the hook depends on what else holds it, below. The kernel32 calls
+need C#, which `Add-Type` compiles on every call, so the class is compiled once per
+profile and CLR into `<GETTY_HOME>\cache\getty-bun\job1-clr<N>.dll` (`N` is the CLR's
+major version: 4 for Windows PowerShell 5.1; pwsh 7.6 builds `job1-clr10.dll`, which 5.1
+cannot load). The `1` in the name changes with the class's source.
+
+- **When it is built.** `run` and `run-ready` only load an existing DLL and never compile:
+  without one, Bun runs exactly as before, at no extra cost. The build runs in `ensure`,
+  also on a ready slot (so a slot an older starter installed gets it at the next
+  `ensure`), and at the end of every install, by `ensure` or by a `run` that installs,
+  after the slot is published, the lock released and the published `bun.exe` probed. A
+  consumer that wires `ensure` into `SessionStart` (the canonical wiring) has the job from
+  that session on; one that wires no `ensure` gets it only through a `run` that installs,
+  and a slot installed by an older starter then never gets it. Each of these then loads
+  the DLL once, built now or earlier (next point).
+- **What it costs, once.** Measured on the Windows test machine (Windows 11 build 26300, Windows PowerShell
+  5.1.26100 and pwsh 7.6.11, Defender real-time protection on, 2026-12-09): the first load
+  of a freshly built DLL took 0.65 to 6.3 s under pwsh 7 (the Windows reviewer's runs: 1.3
+  to 12.3 s) and 79 to 95 ms under 5.1, later loads, in any process, 3 to 26 ms;
+  Defender scanning the new file is suspected (derived, not checked). So `ensure` and the
+  install load the DLL once right after the build (4 to 6 ms when it was already there):
+  the first `run` after them loaded it in 5 to 26 ms (pwsh 7) and 5 to 9 ms (5.1), against
+  0.5 to 5.0 s and 72 to 96 ms without that load (6 rounds each, a fresh DLL per round).
+  `ensure` on a ready slot with the build and that load took 2.5 to 3.1 s under 5.1
+  (`csc.exe`) against 1.8 s without the build, 2.7 to 8.4 s under pwsh 7 against 0.8 to
+  0.9 s (the build alone 0.4 to 1.1 s); the Windows reviewer's first three rounds with
+  a fresh build under pwsh 7 took about 17 to 18 s, 11 s and 11 s, so expect up to about
+  18 s there. Earlier runs on the same machine took 2 to 9 s
+  under 5.1 and up to 11 to 14 s under pwsh 7. On the install path that time comes on top
+  of the install. After a Defender signature update a rescan on the first load may come
+  back, in whichever call loads the DLL first, a `run` unless an `ensure` comes first
+  (not checked).
+- **Temporary file, then rename.** The build writes `job1-clr<N>.dll.<pid>.tmp` and
+  renames it, so a partly written DLL never carries the name; of two concurrent builds one
+  rename wins and the other drops its file. A build that is killed (a host timeout) leaves
+  its `.tmp` and no marker, and the next `ensure` builds again; a build that got its name
+  removes every `job1-clr<N>.dll.*.tmp` in that directory (that name only, that directory
+  only, errors ignored), which can take a concurrent build's file: harmless, that build's
+  rename fails and the DLL is there.
+- **A failed compile is final.** It leaves `job1-clr<N>.dll.failed`, and no later call
+  compiles again until that file is deleted by hand; `status` does not show it. Every
+  call then runs without the job.
+- **Best effort.** When the build, the load or a job call fails, Bun runs as before, with
+  no output and the entry's exit code. A cache directory where nothing can be written (a
+  file named `cache` in `GETTY_HOME`, an ACL) leaves no DLL and no marker: every call runs
+  without the job, and every `ensure` tries the compile again.
+- **Trust.** The DLL is loaded into PowerShell (`UnsafeLoadFrom`) without a check. Whoever
+  can write `<GETTY_HOME>\cache\getty-bun\` can already replace `bun.exe` in a slot of the
+  same `GETTY_HOME` (both belong to the same user), so the DLL adds no new party to trust.
+- Language mode: unchanged, the starter fails earlier under Constrained Language (Windows
+  starter, language mode).
+
+Evidence. Executed on the Windows test machine (Windows 11 build 26300, Windows PowerShell 5.1.26100 and
+pwsh 7.6.11, 2026-12-09, through ssh): `bootstrap/test/job-object.test.ts` on both, green,
+and red with the build turned off in a copy of the starter (`bun.exe` still ran 10 s after
+its PowerShell was ended); its `install()` is an `ensure`, which builds the DLL. The same
+entry sleeping, PowerShell ended by its PID: `bun.exe` gone at once, where before the
+change it still ran after 10 s. A file named `cache` in `GETTY_HOME`, a garbage
+`job1-clr<N>.dll` and a `.failed` marker each gave exit 42, the entry's stdout and an
+empty stderr (earlier round, when `run` still built). A `run` on a ready slot without
+the DLL creates no `cache` directory. Cost per `run`, a trivial entry on a ready slot,
+the starter at `651ce5c` and this one alternating, 40 rounds, medians: without the DLL
+5.1 1900 and 1908 ms (median of the per-round differences +2), pwsh 7 960 and 965 ms
+(+3); with the DLL 5.1 1932 and 1913 ms (-15 per round; a second 30-round run -16),
+pwsh 7 966 and 981 ms (+23); an earlier round measured +19 (5.1) and +17 ms (pwsh 7).
+Scenario 8b under pwsh 7 with the job failed 2 of 44 runs (the starter had not ended 10 s
+after the entry's input), 0 of 12 with the build turned off; in the Windows reviewer's
+later run 4 of 41, each with the first `run` after the build spending 1.3 to 12.3 s in
+`UnsafeLoadFrom` (the first load, above). With that load moved into `ensure`: 42 of 42
+under pwsh 7 (one `bun test -t "scenario 8b"` per run). In CI: not yet.
+
+Detached children. In one run on the Windows test machine (2026-12-09, `bun test` started through ssh
+spawning the starter) an entry that started a child with `node:child_process` `spawn`,
+`detached: true`, and exited left the child running 2 s after the starter, before and
+after the change, and with PowerShell ended by its PID the child kept running while
+`bun.exe` went. In the Windows reviewer's run on the same machine (2026-12-09, through
+ssh) a `spawn(..., {detached: true, stdio: "ignore"})` child, Bun or `PING.EXE`, was gone
+after a normal end of the starter, at `651ce5c` too, likely ended with the ssh session's
+own job; with `bun.exe` run directly, without the starter, it survived. Under a real host
+(Claude Code, Codex, which may put PowerShell into a job of their own): not checked.
+
+Limits: `bun.exe` joins the job a few milliseconds after it started
+(`System.Diagnostics.Process` cannot start it suspended), so a kill inside that window
+leaves it running. Through the Git Bash forwarding Bun is bound to PowerShell, not to the
+shell: see the NUL-stdin limit below.
 
 **Git Bash, MSYS2 and Cygwin.** Under a `uname -s` of `MINGW*`, `MSYS*`, `CYGWIN*` or
 `*_NT-*`, `getty-bun.sh` forwards every call to the `getty-bun.ps1` next to it
@@ -1466,7 +1558,10 @@ takes the empty pipe: source; the cause inside MSYS: not checked.) On the empty-
 path the shell waits for PowerShell, with its own traps removed: a signal sent to the
 shell's PID ends only the shell, and PowerShell and Bun keep running (local
 check on Linux with a fake PowerShell, which shows it for PowerShell only; on Git Bash:
-not checked; k13). Before the rule, such a hang could leave `bun.exe` behind (executed:
+not checked; k13). This remains a limit: the job object of "Bun ends with the starter"
+binds Bun to PowerShell, which the shell's end does not reach, and `getty-bun.sh` does not
+change it. Whether a kill of the shell's PID on the `exec` path reaches PowerShell: not
+checked. Before the rule, such a hang could leave `bun.exe` behind (executed:
 the runner terminated an orphaned bash, powershell and bun at the end of each of the
 three Windows test jobs of CI 45579886904; k13). A pipe with data through
 `bin\bash.exe` passes (executed, CI 45579886904). For Claude Code the windows-developer

@@ -21,6 +21,7 @@ an entry: skill `getty-bun-integration`.
 <GETTY_HOME>/runtimes/bun/<version>/<target>/receipt.json
 <GETTY_HOME>/runtimes/bun/.locks/<version>/<target>/          install lock, .installing
 <GETTY_HOME>/runtimes/bun/.staging/<version>/<target>/<id>/  installs in progress
+<GETTY_HOME>/cache/getty-bun/job1-clr<N>.dll[.failed]        Windows: ends Bun with PowerShell (k13); delete .failed and the next ensure retries
 ```
 
 `GETTY_HOME` defaults to `~/.getty` (Windows: `%USERPROFILE%\.getty`). Targets:

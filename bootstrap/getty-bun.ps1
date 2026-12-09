@@ -750,11 +750,105 @@ function Close-Quietly($Stream) {
     try { $Stream.Dispose() } catch { }
 }
 
+# k13: a host that ends this PowerShell by its pid alone (TerminateProcess, a hook timeout
+# that does not end the tree) would leave bun.exe running. So bun.exe goes into a job
+# object whose one handle this process holds and never closes: when this process ends,
+# however it ends, Windows closes the handle and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE ends
+# bun.exe. JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK keeps Bun's own children out of the job,
+# so this job never ends a child the entry starts (a detached daemon); whether that child
+# outlives the hook depends on other jobs (a host's, an ssh session's).
+# kernel32 needs C#, and Add-Type compiles it on every call (0.5 to 14 s), so the class is
+# compiled once into <GETTY_HOME>\cache\getty-bun\ and only loaded from there by run and
+# run-ready (Invoke-Bun), which never compile: a host timeout shorter than the build would
+# otherwise end every call. The build, and one load of the DLL, run in ensure (also on a
+# ready slot, which is how a slot of an older starter gets it) and after an install, once
+# the slot is published.
+# One file per CLR major version: Windows PowerShell 5.1 builds a .NET Framework assembly,
+# pwsh 7 one against its own .NET, which 5.1 cannot load. Built under a temporary name and
+# renamed, so a partly written file never carries the final name; a lost race drops its own
+# build, and a build that got its name removes the temporary files of killed builds (this
+# name, .<pid>.tmp, in this directory only). A failed compile leaves <dll>.failed and is not
+# tried again (remove it to retry). Bump the class's number with any change to its source:
+# the file name carries it.
+# Best effort: any failure (build, load, the job calls) runs Bun as before, with no output.
+function Install-JobType([string]$Dll) {
+    if (-not [System.IO.File]::Exists($Dll)) { Build-JobType $Dll }
+    # Then load it once, also one built earlier: the first load of a new DLL took up to 12 s
+    # under pwsh 7 and about 0.1 s under 5.1 with Defender on (a scan of the file, suspected),
+    # later loads 3 to 7 ms (measured), so that time falls into ensure or the install, not
+    # into the next hook's run.
+    if ([System.IO.File]::Exists($Dll)) {
+        try { $null = [System.Reflection.Assembly]::UnsafeLoadFrom($Dll) } catch { }
+    }
+}
+
+function Build-JobType([string]$Dll) {
+    if ([System.IO.File]::Exists($Dll + '.failed')) { return }
+    $dir = [System.IO.Path]::GetDirectoryName($Dll)
+    $temp = $Dll + '.' + $PID + '.tmp'
+    try {
+        $null = [System.IO.Directory]::CreateDirectory($dir)
+        try {
+            Add-Type -OutputAssembly $temp -OutputType Library -WarningAction SilentlyContinue -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace GettyBun {
+    public static class Job1 {
+        [StructLayout(LayoutKind.Sequential)]
+        struct BasicLimit {
+            public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public UIntPtr Affinity;
+            public uint PriorityClass, SchedulingClass;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ExtendedLimit {
+            public BasicLimit Basic;
+            public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes;
+            public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+        }
+        [DllImport("kernel32.dll")] static extern IntPtr CreateJobObjectW(IntPtr attributes, IntPtr name);
+        [DllImport("kernel32.dll")] static extern int SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimit info, int length);
+        [DllImport("kernel32.dll")] static extern int AssignProcessToJobObject(IntPtr job, IntPtr process);
+        [DllImport("kernel32.dll")] static extern int CloseHandle(IntPtr handle);
+        static IntPtr held;
+        // JobObjectExtendedLimitInformation (9); KILL_ON_JOB_CLOSE 0x2000, SILENT_BREAKAWAY_OK 0x1000.
+        public static bool Bind(IntPtr process) {
+            IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+            if (job == IntPtr.Zero) return false;
+            ExtendedLimit info = new ExtendedLimit();
+            info.Basic.LimitFlags = 0x3000;
+            if (SetInformationJobObject(job, 9, ref info, Marshal.SizeOf(typeof(ExtendedLimit))) == 0 || AssignProcessToJobObject(job, process) == 0) {
+                CloseHandle(job);
+                return false;
+            }
+            held = job;
+            return true;
+        }
+    }
+}
+'@
+        } catch {
+            try { [System.IO.File]::WriteAllBytes($Dll + '.failed', [byte[]]@()) } catch { }
+            return
+        }
+        [System.IO.File]::Move($temp, $Dll)
+        foreach ($stale in [System.IO.Directory]::GetFiles($dir, [System.IO.Path]::GetFileName($Dll) + '.*.tmp')) {
+            try { [System.IO.File]::Delete($stale) } catch { }
+        }
+    } catch {
+    } finally {
+        try { [System.IO.File]::Delete($temp) } catch { }
+    }
+}
+
 # Bun with stdin and stdout as raw byte copies, never through PowerShell's pipeline or
 # `&` (5.1 does not pass the end of stdin to a native program); stderr inherited.
 # Returns Bun's exit code once Bun has ended and its stdout is copied; the host's stdin is
 # not waited for (a host may keep it open).
-function Invoke-Bun([string]$Exe, [string[]]$Arguments) {
+function Invoke-Bun([string]$Exe, [string[]]$Arguments, [string]$JobDll) {
     # .NET Framework writes the console input encoding's preamble into a redirected stdin;
     # with the UTF-8 code page that is a BOM in front of the hook's input.
     $inputEncoding = [Console]::InputEncoding
@@ -768,8 +862,19 @@ function Invoke-Bun([string]$Exe, [string[]]$Arguments) {
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
+    # The job class (k13, Install-JobType): loaded before the start when it was built, never
+    # built here; bound right after the start, while Bun is still starting up. Kept inline with
+    # a type literal: a function returning the type cost 5.1 about 15 ms more per run (measured).
+    $job = $false
+    if ([System.IO.File]::Exists($JobDll)) {
+        try {
+            $null = [System.Reflection.Assembly]::UnsafeLoadFrom($JobDll)
+            $job = $true
+        } catch { }
+    }
     try { $child = [System.Diagnostics.Process]::Start($psi) }
     catch { Fail ('cannot start ' + $Exe + ': ' + (Get-Cause $_.Exception).Message) }
+    if ($job) { try { $null = [GettyBun.Job1]::Bind($child.Handle) } catch { } }
 
     $toChild = $child.StandardInput.BaseStream
     if ($toChild -is [System.IO.FileStream]) {
@@ -941,10 +1046,14 @@ function Invoke-GettyBun([string]$ScriptPath, [string[]]$Argv) {
         return 0
     }
     $config = Initialize-BunConfig $bunDir
+    $jobDll = [System.IO.Path]::Combine($gettyHome, 'cache', 'getty-bun', 'job1-clr' + [Environment]::Version.Major + '.dll')
     if ($null -eq $found) {
         $found = Install-Pinned $pin $bunDir $config
+        Install-JobType $jobDll # after an install: the slot is published, the lock released
     } elseif ($found.state -cne 'ready') {
         Fail-Mismatch $found.slot $pin.version $found.target
+    } elseif ($command -ceq 'ensure') {
+        Install-JobType $jobDll
     }
     if ($command -ceq 'ensure') { return 0 }
 
@@ -956,7 +1065,7 @@ function Invoke-GettyBun([string]$ScriptPath, [string[]]$Argv) {
     $exe = [System.IO.Path]::Combine($found.slot, 'bin', 'bun.exe')
     # Bun's flags before the entry, the entry's own arguments untouched after it; the working
     # directory stays the caller's (process.cwd() is part of the SDK's interface).
-    Invoke-Bun $exe (@('--no-install', ('--config=' + $config), '--no-env-file', $entry) + $rest)
+    Invoke-Bun $exe (@('--no-install', ('--config=' + $config), '--no-env-file', $entry) + $rest) $jobDll
 }
 
 # This script is the process's -File script when nothing called it: no invocation line

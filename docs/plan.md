@@ -188,7 +188,10 @@ code against one definition (the pin block format itself is defined with the ren
   `<GETTY_HOME>/runtimes/bun/.locks/<version>/<target>/.install.lock`; staging
   `<GETTY_HOME>/runtimes/bun/.staging/<version>/<target>/<id>/` (from 0.3.3, card `k64`:
   the next holder of the target's lock removes that target's stale entries; before,
-  `.staging/<id>/`, never cleaned).
+  `.staging/<id>/`, never cleaned). Windows only, from 0.3.3 (card `k13`):
+  `<GETTY_HOME>/cache/getty-bun/job1-clr<N>.dll`, the job-object helper that ends Bun with
+  its PowerShell, built once per CLR by `ensure` and after an install, only loaded by
+  `run` and `run-ready` (`bootstrap/README.md`, "Bun ends with the starter").
 - **`status`.** Keys `pin` (the pinned version), `target`, `slot` (absolute path) and
   `state`, one of `ready`, `missing`, `mismatch`. Exit 0 whenever the object was printed;
   1 when the state cannot be determined (for example an unsupported target).

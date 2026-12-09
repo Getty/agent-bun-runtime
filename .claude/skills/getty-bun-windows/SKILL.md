@@ -84,8 +84,28 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   stdout, abandon the stdin copy (executed: scenario 8b).
 - `CreateNoWindow = $true`, so no console window opens for a hook (source-checked,
   `getty-bun.ps1:501`, `:758`; claude-mem #2869, #3170). Its limit: Ctrl+C in the
-  host's console does not reach Bun, and Bun survives a kill of `powershell.exe` (not
-  checked; `k13`).
+  host's console does not reach Bun (not checked).
+- Bun dies with PowerShell (`k13`): right after the start, `bun.exe` goes into a job
+  object with `KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK` whose only handle PowerShell
+  holds, so a kill of PowerShell by PID ends Bun; Bun's own children stay out of that
+  job (whether they outlive the hook depends on other jobs, e.g. an ssh session's: mixed
+  on the Windows test machine, under real hosts not checked). The C# is compiled once per CLR into
+  `<GETTY_HOME>\cache\getty-bun\job1-clr<N>.dll` by `ensure` (also on a ready slot) and
+  after any install, never by `run` or `run-ready`, which only load it (`UnsafeLoadFrom`,
+  inline, a type literal: never `Add-Type` per hook, never a function returning the type,
+  +15 ms on 5.1) and without it run Bun as before. `ensure` and the install also load the
+  DLL once, built now or earlier: the first load of a new DLL took up to 12 s under pwsh 7
+  and about 0.1 s under 5.1 (Defender on; a scan suspected, not checked), later ones 3 to
+  26 ms, and that first load in a `run` broke scenario 8b's 10 s (4 of 41; 0 of 42 since).
+  After a Defender signature update the rescan may come back (not checked). Temporary
+  file, then rename; a failed compile leaves a permanent `.failed` (delete it to retry).
+  Best effort, silent. Executed on the Windows test machine, 5.1 and 7, 2026-12-09:
+  `bootstrap/test/job-object.test.ts`; per `run` +2/+3 ms without the DLL, -15/+23 ms with
+  it; `ensure` with the build and the load 2.5 to 3.1 s (5.1) and up to about 18 s (pwsh 7:
+  2.7 to 8.4 s, the Windows reviewer's first three rounds about 17 to 18, 11 and 11 s)
+  once, against 1.8 and 0.9 s (earlier builds 2 to 14 s). Limits: a kill in the milliseconds before the bind; the Git Bash
+  forwarding's empty-pipe path, where a kill of bash's PID never reaches PowerShell.
+  README, Windows starter, "Bun ends with the starter".
 - Exit codes: an entry's code on Windows is 0-255, since Bun 1.4.5 exits with the low
   byte itself (executed, CI 45589361806; README, "Limit: exit codes through Git Bash").
   The starter never exits 2 for its own failures; the entry's code passes through, 2

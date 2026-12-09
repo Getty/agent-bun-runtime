@@ -502,7 +502,7 @@ markdown `hooks.md`; not executed):
   error. RFC 8259 section 8.1 lets a parser ignore the mark, and Windows PowerShell 5.1
   can write one into a child's redirected stdin under code page 65001 (not checked). The
   Windows starter avoids it by resetting that encoding (source-checked, read but not run:
-  `bootstrap/getty-bun.ps1:749-754`).
+  `bootstrap/getty-bun.ps1:851-856`).
   A scan that tracks strings and escapes finds the end of the object; `JSON.parse` then
   validates it.
 - After the object it stops reading and cancels the stream: bytes that arrived in the
