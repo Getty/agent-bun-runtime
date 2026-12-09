@@ -14,8 +14,9 @@ runs:
         dir="$RUNNER_TEMP/njk"
         mkdir "$dir"
         cd "$dir"
-        # Exact pin, no range; the directory is fresh, so no lockfile exists to follow.
-        bun add --exact nunjucks@3.2.4
+        # package.json and bun.lock next to this action pin nunjucks and its dependencies.
+        cp "$GITHUB_ACTION_PATH/package.json" "$GITHUB_ACTION_PATH/bun.lock" .
+        bun install --frozen-lockfile
         version=$(bun -e 'console.log(require("./node_modules/nunjucks/package.json").version)')
         if [ "$version" != "3.2.4" ]; then
           echo "installed nunjucks $version, expected 3.2.4" >&2
