@@ -1,0 +1,57 @@
+{
+  "_about": "Skips the bootstrap scenario suite is expected to show on the Windows legs (powershell and pwsh), checked by scripts/assert-expected-skips.ts against the suite's JUnit report. Derived from the test sources (testWhen, skipIf, test.skip) and unverified until the first CI run on a Windows leg; the script prints entries that matched nothing, so correct the list from that output. A skip that matches no entry fails the step. Entry: file (repo-relative), reason (why it is by design), names (optional: the skip's test name must contain one of these substrings; without names every skip in the file is allowed). neverSkip: files that must run at least one test and skip none.",
+  "expected": [
+    {
+      "file": "bootstrap/test/resume.test.ts",
+      "reason": "POSIX signals and the curl or wget a POSIX starter leaves behind; the Windows leg has its own taskkill row",
+      "names": [
+        "SIGTERM during the download",
+        "SIGKILL during the download",
+        "SIGKILL of the starter during a download leaves no curl or wget"
+      ]
+    },
+    {
+      "file": "bootstrap/test/stdio-server.test.ts",
+      "reason": "no exec and no POSIX signals on Windows (PID identity, signal passthrough rows)",
+      "names": [
+        "the starter execs Bun under the same PID",
+        "reaches the entry: it answers bye:"
+      ]
+    },
+    {
+      "file": "bootstrap/test/paths.test.ts",
+      "reason": "symlinks need privileges on Windows; the Windows row covers case and separators",
+      "names": ["a symlinked directory and its target are the same path"]
+    },
+    {
+      "file": "bootstrap/test/deadline.test.ts",
+      "reason": "getty-bun.ps1 has no install time limit",
+      "names": [
+        "less than 30 s left at the download",
+        "the download reaches the limit",
+        "with time left the install is unchanged"
+      ]
+    },
+    {
+      "file": "bootstrap/test/scenarios.test.ts",
+      "reason": "the real GitHub download runs in the real-download job only (GETTY_BUN_TEST_REAL=1)",
+      "names": ["real GitHub download (SKIPPED: GETTY_BUN_TEST_REAL is not 1)"]
+    },
+    { "file": "bootstrap/test/darwin-sysctl.test.ts", "reason": "a mount-namespace seam over /usr/sbin/sysctl on Linux with the sh starter" },
+    { "file": "bootstrap/test/sigill-fallback.test.ts", "reason": "getty-bun.sh on an x64 Linux host" },
+    { "file": "bootstrap/test/wget-reason.test.ts", "reason": "the sh starter with GNU wget" },
+    { "file": "bootstrap/test/distro-unzip.test.ts", "reason": "apt-family fallback of the sh starter" },
+    { "file": "bootstrap/test/extractors.test.ts", "reason": "extractor probing by the sh starter" },
+    { "file": "bootstrap/test/forwarding.test.ts", "reason": "Git Bash forwarding of getty-bun.sh is tested through POSIX shells and fakes" },
+    { "file": "bootstrap/test/run-mcp.test.ts", "reason": "run-mcp through the PowerShell starter is only a clear failure (k13); the rows are POSIX" }
+  ],
+  "neverSkip": [
+    "bootstrap/test/fast-target.test.ts",
+    "bootstrap/test/polyglot.test.ts",
+    "bootstrap/test/constrained-language.test.ts",
+    "bootstrap/test/env-case.test.ts",
+    "bootstrap/test/outer-script-args.test.ts",
+    "bootstrap/test/staging-cleanup.test.ts",
+    "bootstrap/test/job-object.test.ts"
+  ]
+}

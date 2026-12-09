@@ -1,6 +1,10 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - CI: on Windows the scenario suite writes a JUnit report, and a step fails
+    the leg when a test skipped that is not on the allow-list
+    .github/expected-skips-windows.json, or when fast-target.test.ts or
+    another file that must not skip skipped or ran nothing.
   - The consumer skills and the bootstrap README state the Windows
     argument rules as executed: no dash arguments through -File (CI run
     46035250753 on PowerShell 5.1 and pwsh 7), and no entry argument for

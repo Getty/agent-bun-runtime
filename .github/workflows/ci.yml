@@ -125,7 +125,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bun test bootstrap/test 2>&1 | tee "$RUNNER_TEMP/scenarios.log"
+          mkdir -p .dev
+          rm -f .dev/scenarios-junit.xml
+          bun test bootstrap/test --reporter=junit --reporter-outfile=.dev/scenarios-junit.xml 2>&1 | tee "$RUNNER_TEMP/scenarios.log"
       - name: No missing-shell skip on Windows
         # Second line behind the suite, which turns a missing shell on Windows into a
         # failure itself: the skip reasons testWhen logs for a missing shell or Git Bash
@@ -137,6 +139,14 @@ jobs:
             echo "a shell the Windows legs must have was skipped" >&2
             exit 1
           fi
+      - name: Only the expected skips on Windows
+        # The log grep above knows two reasons. This checks every skipped test in the suite's
+        # JUnit report against the allow-list (.github/expected-skips-windows.json: file plus
+        # test name, with the reason by design), and fails when fast-target.test.ts or another
+        # neverSkip file skipped or ran nothing. Entries that matched no skip print as warnings.
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bun .github/scripts/assert-expected-skips.ts .github/expected-skips-windows.json .dev/scenarios-junit.xml
 
   static:
     name: shellcheck and static checks
