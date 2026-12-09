@@ -83,8 +83,16 @@ rest, curl `--max-time` or wget under `timeout --foreground`; the `.part` stays;
 ## Target detection
 
 Linux and macOS (`getty-bun.sh`, from 0.2.0): `uname -sm` (`x86_64` -> `x64`,
-`aarch64`/`arm64` -> `aarch64`; on macOS a Rosetta shell, `sysctl.proc_translated` = 1,
-still selects `darwin-aarch64`). On Linux x64 the fast path takes the first slot that
+`aarch64`/`arm64` -> `aarch64`). On macOS x86_64 the fast path takes the first slot that
+exists of `darwin-x64`, then `darwin-aarch64` (from 0.3.3, k71); only with neither does it
+fork `/usr/sbin/sysctl -n sysctl.proc_translated`, and `1` (a Rosetta shell) selects
+`darwin-aarch64`. Limit: an Intel Mac whose `GETTY_HOME` is shared with an Apple-silicon
+Mac and holds only `darwin-aarch64` takes that slot and every `run` fails on the exec
+(`bootstrap/README.md`, "Limit: slot first on an x86_64 macOS"). Evidence: executed on
+Linux with a faked `uname` and a counting `sysctl` (`bootstrap/test/darwin-sysctl.test.ts`,
+only where `unshare -rm` works; else it skips, as on macOS, where SIP keeps `/usr/sbin`
+read-only): the `macos-15-intel` leg shows the slot path works, not that `sysctl` stays
+uncalled; that is not checked on macOS. On Linux x64 the fast path takes the first slot that
 exists of `linux-x64`, then `linux-x64-baseline`, as on Windows; only with neither does
 it read the first `flags` line of `/proc/cpuinfo` (one `sed`, never a shell `read` loop:
 that cost 26 ms per hook): no `avx2` or unreadable -> baseline. An install whose

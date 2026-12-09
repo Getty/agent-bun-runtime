@@ -1,6 +1,9 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.sh: on an x86_64 macOS the starter takes an existing darwin-x64
+    slot first, then darwin-aarch64, and runs sysctl only when neither
+    exists, so a ready slot costs no fork. Consumers re-render their starter.
   - The publish workflow checks before it publishes: typecheck, SDK tests and
     the tagged commit being on main, in a job without id-token; the publish
     job uploads exactly the tarball that job packed, with npm pinned to

@@ -587,8 +587,8 @@ ran the entry unchanged.)
 `busybox-static`, whose applets run before `PATH`, takes `bsdtar`, `python3` or the
 distribution's `unzip` package, as the `unzip` row below says) on Linux and macOS. The
 fast path uses only shell builtins and `uname`, plus `sed` on Linux x64
-while neither x64 slot exists and `/usr/sbin/sysctl` on an x64 macOS (below, "POSIX
-starter: targets"); `run-mcp` adds `sleep` while it waits and `awk` for its stub
+while neither x64 slot exists and `/usr/sbin/sysctl` on an x64 macOS while neither
+darwin slot exists (below, "POSIX starter: targets"); `run-mcp` adds `sleep` while it waits and `awk` for its stub
 (below, "`run-mcp`"). An install also needs, on `PATH`:
 
 | Tool | Requirement |
@@ -731,10 +731,32 @@ fails closed, and a mismatching `linux-x64` slot is never skipped for a ready ba
 one. Only when neither exists does it read the CPU: `linux-x64` when the first `flags`
 line of `/proc/cpuinfo` lists `avx2` (one `sed` that stops at that line), otherwise or
 when it cannot be read `linux-x64-baseline`. `status` with neither slot reports `missing`
-and that detected target. macOS (`Darwin`): `arm64` -> `darwin-aarch64`; `x86_64` ->
-`darwin-x64`, unless `/usr/sbin/sysctl -n sysctl.proc_translated` prints `1` (a shell
-under Rosetta 2 on Apple silicon), which selects `darwin-aarch64`, the binary Bun's own
-installer picks there too. Any other system or machine is unsupported (exit 1).
+and that detected target. macOS (`Darwin`): `arm64` -> `darwin-aarch64`. On `x86_64`
+the starter takes the first slot that exists of `darwin-x64`, then `darwin-aarch64`
+(from 0.3.3, card `k71`; a mismatching one fails closed, as on Linux); only when neither
+exists does it ask `/usr/sbin/sysctl -n sysctl.proc_translated`: `1` (a shell under
+Rosetta 2 on Apple silicon) selects `darwin-aarch64`, the binary Bun's own installer picks
+there too, anything else `darwin-x64`. Up to 0.3.2 that `sysctl` ran on every call. Any
+other system or machine is unsupported (exit 1). (No `sysctl` call with either slot ready,
+the call without one: executed on Linux with a faked `Darwin x86_64` `uname` and a
+counting `/usr/sbin/sysctl`, `bootstrap/test/darwin-sysctl.test.ts`, dash 0.5.12,
+2026-12-09; on macOS: not checked.)
+
+**Limit: slot first on an x86_64 macOS.** As on Linux, the fast path decides by the slots,
+not the machine. `darwin-x64` comes first because it runs on both Macs: a shell under
+Rosetta 2 that finds a `darwin-x64` slot (a home migrated from an Intel Mac, or shared
+with one) runs that Bun translated, slower than the native one, and does not install
+`darwin-aarch64` (that Bun 1.4.5's `darwin-x64` build runs under Rosetta 2 follows from
+its being the baseline binary, above under "macOS"; not checked). The order does not cover
+an Intel Mac whose `GETTY_HOME` is shared with an Apple-silicon Mac (a network or synced
+home) and holds only a `darwin-aarch64` slot: it takes that slot, and `run`, `run-ready`
+and `ensure` see it as ready, so every `run` fails when the shell cannot `exec` the arm64
+Bun ("Bad CPU type in executable"): the shell's own line and its exit code (126 under
+bash, macOS's `/bin/sh`), no `getty-bun: ` line (not checked; no Intel Mac here). Removing
+that slot once repairs it: the Intel Mac then installs `darwin-x64`, which comes first from
+then on, and the Apple-silicon Mac (`uname -m` `arm64`, no slot order) reinstalls its own.
+A separate `GETTY_HOME` per Mac avoids it. A guard would need the CPU, which the fast path
+reads only through `sysctl`, the fork this order saves.
 
 **Illegal instruction at install.** A CPU can report `avx2` and still not run the AVX2
 build (a hypervisor or a masked CPU). When the staging probe of `linux-x64`

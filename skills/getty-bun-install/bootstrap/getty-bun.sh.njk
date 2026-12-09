@@ -272,9 +272,7 @@ detect_target() {
       ;;
     darwin)
       case $arch in
-        # A shell under Rosetta 2 on Apple silicon reports x86_64; the native Bun runs there.
-        x64) if [ "$(/usr/sbin/sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then arch=aarch64; fi ;;
-        aarch64) ;;
+        x64 | aarch64) ;;
         *) unsupported "darwin-$arch" ;;
       esac
       ;;
@@ -288,6 +286,16 @@ detect_target() {
       :
     elif slot_exists "$bun_root/$pin_version/linux-x64-baseline" || ! has_avx2; then
       target=linux-x64-baseline
+    fi
+  fi
+  # macOS x86_64: the first slot that exists of darwin-x64, then darwin-aarch64; sysctl only
+  # when neither exists (a shell under Rosetta 2 on Apple silicon gets the native Bun).
+  if [ "$target" = darwin-x64 ]; then
+    if slot_exists "$bun_root/$pin_version/darwin-x64"; then
+      :
+    elif slot_exists "$bun_root/$pin_version/darwin-aarch64" ||
+      [ "$(/usr/sbin/sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+      target=darwin-aarch64
     fi
   fi
 }
