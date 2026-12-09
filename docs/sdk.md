@@ -477,8 +477,13 @@ test("the hook ends and answers through the starter", async () => {
     keepStdinOpen: true,
   });
   expect(r.code).toBe(0);
-});
+}, 60_000);
 ```
+
+Give such a test its own timeout, as above: under Windows the first `status` on a fresh
+`GETTY_HOME` (inside `readySlot`) compiles the CPU probe with `Add-Type`, which can take longer
+than the 5 s `bun test` allows by default. `conformance()` gives its own setup and cleanup 40 s
+(k87).
 
 **`conformance()`** registers one set of scenarios per event, so that "this hook answers this
 event as the host requires" means the same for every plugin. Call it at the top level of a

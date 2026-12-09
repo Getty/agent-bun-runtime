@@ -77,6 +77,10 @@ Revision history for agent-bun-runtime
     docs/sdk.md and docs/upgrade.md; the README's other relative links
     (plan, ADRs, Changes, bootstrap/, skills/) stay dead inside
     node_modules.
+  - conformance() (@getty/agent-bun-runtime/testing) gives its setup and
+    cleanup 40 s each and, with via "starter", bounds the status call to
+    25 s, so a slow first status on Windows (a CPU probe compiled with
+    Add-Type) stays within them.
 
 0.3.2     2026-12-07 21:21:08Z
   - Release 0.3.2, npm tag latest. The SDK gains the daily upgrade exports
