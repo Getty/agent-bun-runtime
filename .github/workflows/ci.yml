@@ -214,8 +214,11 @@ jobs:
         run: bun bootstrap/render-template.ts --nunjucks "$GETTY_BUN_TEST_NUNJUCKS/node_modules/nunjucks"
 
   real-download:
-    # The plan asks for one real-download job. Two legs of one job (the ci-worker's call):
-    # sh on Linux, and Windows PowerShell 5.1, whose TLS defaults are the risk the leg
+    # The plan asks for one real-download job. Three legs of one job (the ci-worker's call):
+    # sh on Linux; sh on macOS arm64 (macos-15), the one place macOS's curl and GitHub's
+    # redirects meet a darwin archive (k69; every other macOS leg uses fixtures; the x64
+    # macOS archive goes through the same curl and redirect path, so the Intel runner is
+    # left out); and Windows PowerShell 5.1, whose TLS defaults are the risk that leg
     # exists for.
     name: real download (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -225,6 +228,7 @@ jobs:
       matrix:
         include:
           - { name: linux-x64 sh, os: ubuntu-latest, starter: sh }
+          - { name: macos-arm64 sh, os: macos-15, starter: sh }
           - { name: windows powershell, os: windows-latest, starter: powershell }
     env:
       GETTY_BUN_TEST_STARTER: ${{ matrix.starter }}

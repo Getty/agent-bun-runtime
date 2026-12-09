@@ -1,6 +1,8 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - CI: the real-download job gains a macos-15 (arm64) leg with sh, the
+    place where macOS's curl and GitHub's redirects meet a darwin archive.
   - CI: on Windows the scenario suite writes a JUnit report, and a step fails
     the leg when a test skipped that is not on the allow-list
     .github/expected-skips-windows.json, or when fast-target.test.ts or
