@@ -103,7 +103,7 @@ EOF
       ;;
     staging)
       # shellcheck disable=SC2012 # names for a human reader
-      for s in /work/gh/runtimes/bun/.staging/*; do
+      for s in /work/gh/runtimes/bun/.staging/*/*/*; do
         [ -e "$s" ] || continue
         echo "  $(du -sk "$s" | cut -f1) KB $s: $(ls -A "$s" | tr '\n' ' ')"
         [ -d "$s/unzip" ] && echo "    unzip/: $(ls -A "$s/unzip" | tr '\n' ' ')"

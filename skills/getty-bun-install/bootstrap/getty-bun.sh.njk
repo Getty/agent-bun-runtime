@@ -334,12 +334,13 @@ pin_target() {
   pin_member=${_r#* }
 }
 
-# The pin line, slot and lock of $target.
+# The pin line, slot, lock and staging directory of $target.
 target_paths() {
   pin_target
   slot=$bun_root/$pin_version/$target
   lock_dir=$bun_root/.locks/$pin_version/$target
   lock=$lock_dir/.install.lock
+  staging_root=$bun_root/.staging/$pin_version/$target
 }
 
 # A pin with a platforms line that does not list this platform: do nothing, exit 0.
@@ -983,6 +984,12 @@ install_locked() {
     mismatch) fail_mismatch ;;
   esac
 
+  # Every entry of this target's staging directory belongs to an install that held this
+  # lock and is gone (SIGKILL, a host's group kill, a power loss): the holder's own entry
+  # does not exist yet, and no install stages without the lock. One rm of the directory
+  # the starter built, no glob; a symlink there goes, never what it points to. Silent: a
+  # leftover that resists stays for the next holder and never fails the install (k64).
+  rm -rf -- "$staging_root" 2>/dev/null
   mkdir -p -- "$staging_root" 2>/dev/null || fail "cannot create the staging directory $staging_root"
   stage=$(mktemp -d "$staging_root/XXXXXXXX" 2>/dev/null) || {
     stage=
@@ -1309,7 +1316,6 @@ fi
 bun_root=${home%/}/runtimes/bun # GETTY_HOME=/ gives /runtimes, not //runtimes
 detect_target
 target_paths
-staging_root=$bun_root/.staging
 
 case $cmd in
   status)

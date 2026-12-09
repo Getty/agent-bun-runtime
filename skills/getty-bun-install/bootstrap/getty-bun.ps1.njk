@@ -613,7 +613,15 @@ function Install-Target($Pin, [string]$BunDir, [string]$Target, [int]$WaitSecond
         if ($state -ceq 'ready') { return 'ready' }
         if ($state -ceq 'mismatch') { Fail-Mismatch $slot $version $Target }
 
-        $stagingRoot = [System.IO.Path]::Combine($BunDir, '.staging')
+        # Every entry of this target's staging directory belongs to an install that held this
+        # lock and is gone (a killed process, a power loss): the holder's own entry does not
+        # exist yet, and no install stages without the lock. One delete of the path built
+        # here, no listing; Directory.Delete removes a junction or symlink there without
+        # following it (both .NET Framework and .NET), File.Delete a file. Silent: a leftover
+        # that resists stays for the next holder and never fails the install (k64).
+        $stagingRoot = [System.IO.Path]::Combine($BunDir, '.staging', $version, $Target)
+        try { [System.IO.Directory]::Delete($stagingRoot, $true) }
+        catch { try { [System.IO.File]::Delete($stagingRoot) } catch { } }
         $id = [System.IO.Path]::GetRandomFileName().Replace('.', '')
         $stage = [System.IO.Path]::Combine($stagingRoot, $id)
         try { $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::Combine($stage, 'slot', 'bin')) }

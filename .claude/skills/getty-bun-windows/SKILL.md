@@ -135,7 +135,11 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   on failure. Only the staging probe runs Bun while the lock is held. Waiting is a retry
   loop with a short sleep until the deadline. Not a named mutex (`Local\` is per logon
   session).
-- Stage under `runtimes\bun\.staging\<id>\`, publish with `[System.IO.Directory]::Move`.
+- Stage under `runtimes\bun\.staging\<version>\<target>\<id>\` (from 0.3.3, `k64`): under
+  the lock, after the slot re-check, one `Directory.Delete(<that target dir>, $true)`
+  (else `File.Delete`), errors swallowed, removes the target's stale entries; a junction
+  or symlink there is removed, not followed. The empty `<version>\<target>\` stays; old
+  flat `.staging\<id>\` entries are kept. Publish with `[System.IO.Directory]::Move`.
   Antivirus can hold a freshly written `.exe`: retry moves and deletes on a sharing
   violation, bounded (about 10 s), then fail. Never fall back to copying into a slot.
 

@@ -126,7 +126,7 @@ Keep ordinary requirements in `dependencies`/`devDependencies` and commit `bun.l
 | Verified receipt | `bun/<version>/<target>/receipt.json` |
 | Permanent mutex | `bun/.locks/<version>/<target>/.install.lock` |
 | Attempt status | `bun/.locks/<version>/<target>/.installing` |
-| Attempt stage | `bun/.staging/<unique-attempt-id>/` (same filesystem as the slots) |
+| Attempt stage | `bun/.staging/<version>/<target>/<unique-attempt-id>/` (same filesystem as the slots; from 0.3.3, before that `bun/.staging/<unique-attempt-id>/`) |
 
 The runtime key is the exact version plus a target from the reviewed table. Targets: `linux-x64`, `linux-x64-baseline`, `linux-aarch64`, `windows-x64`, `windows-x64-baseline`, and from 0.2.0 `darwin-x64`, `darwin-aarch64`; musl and `windows-aarch64` come later as explicit entries. Validate targets against the table before using them as path components; never accept arbitrary path fragments.
 

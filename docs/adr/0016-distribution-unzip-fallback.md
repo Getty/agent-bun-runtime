@@ -40,7 +40,8 @@ on GitHub, checked against the pinned SHA256.
   extractor (pinned SHA256 first, then its members).
 - **Staging only.** The package, the lists, apt's and dnf's state, cache, logs and
   temporary files live in the install's staging directory
-  (`runtimes/bun/.staging/<id>/unzip/`) and go with it on every exit; the store keeps no
+  (`runtimes/bun/.staging/<id>/unzip/`; from 0.3.3, card `k64`,
+  `.staging/<version>/<target>/<id>/unzip/`) and go with it on every exit; the store keeps no
   `unzip`, and the next install fetches it again. Nothing outside `GETTY_HOME` may remain
   or change. Where a tool cannot be kept inside, the starter undoes what it can prove is
   its own, or does not use the tool:

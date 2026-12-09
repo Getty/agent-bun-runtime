@@ -459,13 +459,52 @@ holder overwrites it); its staging directory goes too while a download or a pack
 runs, since the watchdog beside that job (below, "Download") stops the job, waits up to
 5 s for it and removes the starter's own staging directory, never `.installing` and never
 `.downloads`. A SIGKILL of the starter's whole process group, which ends the watchdog with
-it, or a power loss leaves both behind, and nothing removes the stale
-`runtimes/bun/.staging/<id>/` in the MVP (no garbage collection), with the distribution
+it, or a power loss leaves both behind, the stale staging directory with the distribution
 fallback's package, lists or dnf metadata in it when one ran (`unzip/`: 23 MB 4 s into
 apt's private update, 125 MB 22 s into dnf on `almalinux:8`; below, "Without an extractor
-or fetcher"). A staging directory is safe to delete while no install runs; a published
-slot never refers to it, and with the install's time limit (below, "Download") one older
-than the lock wait plus 330 s belongs to no running install.
+or fetcher"), until the next install of the same version and target removes it.
+
+### Staging per target (from 0.3.3, k64)
+
+Each install stages in its own directory
+`runtimes/bun/.staging/<version>/<target>/<id>/` (the target's staging directory, beside
+`.locks/<version>/<target>/` and `.downloads/<version>/<target>/`), on the slots'
+filesystem. Both starters, the same rules:
+
+- **Under the target's lock only.** After taking the lock and re-checking the slot (ready
+  or mismatching: no cleanup, no staging), the holder removes the target's whole staging
+  directory `.staging/<version>/<target>/` with one recursive delete of that path, then
+  creates it again and its own `<id>/` in it. Every entry there is stale: an install
+  stages only while it holds that lock, and the holder's own entry does not exist yet.
+- **Only that path.** The path is built by the starter from `GETTY_HOME`, the pin's
+  version and the target, never a glob or a listing (`rm -rf -- "$staging_root"` in
+  `getty-bun.sh`; `[System.IO.Directory]::Delete($stagingRoot, $true)`, else
+  `[System.IO.File]::Delete` for a file, in `getty-bun.ps1`). A symlink at that path is
+  removed, never followed; on Windows a junction or directory symlink too, which
+  `Directory.Delete` removes without recursing into it (.NET Framework and .NET alike;
+  executed on the Windows test machine, Windows PowerShell 5.1 and pwsh 7, 2026-12-09, a probe of the two
+  calls: a junction, a directory symlink, a dangling junction and a file at the path
+  went, the link target's files stayed; a junction inside the directory went unfollowed,
+  but that pass threw and left the emptied directory for the next holder). That holds for
+  the last component only: a symlink or junction at `.staging` or `.staging/<version>` is
+  followed, in both starters, since `rm -rf` and `Directory.Delete` resolve the parent
+  components of the path like any other call (derived, not executed). Another target's or
+  another version's staging directory is never touched, nor `.staging/` itself.
+- **Silent.** A delete that fails (a file in use, a permission) is ignored: what stays
+  goes with a later holder, and the install goes on; only creating the own `<id>/` can
+  fail the install, as before.
+- **Not on the fast path.** A ready slot, `run-ready` and `run-mcp` read no staging
+  directory and delete nothing; a leftover stays until the next install of its target.
+- **The directories stay.** `.staging/<version>/<target>/` stays, empty, after an install,
+  like the lock and download directories; only the `<id>/` entries come and go. (Removing
+  the empty `<version>/` would race with another target's `mkdir` of its own directory
+  in it.)
+- **Earlier layout.** Starters before 0.3.3 staged in `.staging/<id>/` (`getty-bun.sh`:
+  8 characters from `mktemp`; `getty-bun.ps1`: 11 from `GetRandomFileName`). Those entries
+  are not removed: an older starter on the same `GETTY_HOME` may be installing into one
+  under the lock of any version and target, and the entry does not say which. They are safe to delete by hand while no install runs; a published slot never
+  refers to one, and with the install's time limit (below, "Download") one older than the
+  lock wait plus 330 s belongs to no running install.
 
 ## Starting Bun: no project configuration
 
@@ -632,7 +671,7 @@ Without an extractor on `PATH` (and with a fetcher), the apt family (Debian, Ubu
 for a user other than root, the dnf family (Fedora and the RHEL family: executed on
 AlmaLinux 8; RHEL itself with its subscription repositories is not checked) get Info-ZIP
 `unzip` from the distribution's own package before the Bun download, without root. It goes
-into the install's staging directory under the lock (`runtimes/bun/.staging/<id>/unzip/`),
+into the install's staging directory under the lock (`runtimes/bun/.staging/<version>/<target>/<id>/unzip/`),
 runs from there by absolute path and is removed with the staging directory on every exit,
 so the store keeps no `unzip` and the next install fetches it again. The decision, with the
 second network source it brings: [ADR 0016](../docs/adr/0016-distribution-unzip-fallback.md).

@@ -28,7 +28,9 @@ rest, curl `--max-time` or wget under `timeout --foreground`; the `.part` stays;
   same block format; nothing else selects a version.
 - **Slots.** `<GETTY_HOME>/runtimes/bun/<version>/<target>/bin/bun[.exe]` plus
   `receipt.json`. Locks in `runtimes/bun/.locks/<version>/<target>/.install.lock`,
-  staging in `runtimes/bun/.staging/<id>/` on the same filesystem; from 0.2.0 the archive
+  staging in `runtimes/bun/.staging/<version>/<target>/<id>/` on the same filesystem (from
+  0.3.3, k64: the lock holder first removes that target's whole staging directory, by its
+  built path, never a glob; earlier starters' `.staging/<id>/` stay); from 0.2.0 the archive
   downloads to `runtimes/bun/.downloads/<version>/<target>/<archive>.part`, only under
   the lock, and an interrupted install resumes it (a checksum mismatch deletes it). `GETTY_HOME`
   defaults to `~/.getty` (Windows: the user profile's `.getty`, not `$HOME`).

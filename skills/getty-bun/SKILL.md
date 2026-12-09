@@ -20,7 +20,7 @@ an entry: skill `getty-bun-integration`.
 <GETTY_HOME>/runtimes/bun/<version>/<target>/bin/bun[.exe]   one immutable slot
 <GETTY_HOME>/runtimes/bun/<version>/<target>/receipt.json
 <GETTY_HOME>/runtimes/bun/.locks/<version>/<target>/          install lock, .installing
-<GETTY_HOME>/runtimes/bun/.staging/<id>/                      installs in progress
+<GETTY_HOME>/runtimes/bun/.staging/<version>/<target>/<id>/  installs in progress
 ```
 
 `GETTY_HOME` defaults to `~/.getty` (Windows: `%USERPROFILE%\.getty`). Targets:

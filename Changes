@@ -1,6 +1,11 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.sh and getty-bun.ps1 stage each install in
+    runtimes/bun/.staging/<version>/<target>/<id>/, and the holder of the
+    target's lock first removes that target's whole staging directory, so the
+    stage of a killed install no longer stays for good. Stages of earlier
+    starters are kept. Consumers re-render their starter.
   - The nunjucks action of the CI workflows installs from its own
     package.json and bun.lock with --frozen-lockfile.
   - Codex codec: add-context on PreToolUse is delivered at tool-result, alone

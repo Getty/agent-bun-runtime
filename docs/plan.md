@@ -186,7 +186,9 @@ code against one definition (the pin block format itself is defined with the ren
 - **Store.** Slot `<GETTY_HOME>/runtimes/bun/<version>/<target>/` with `bin/bun` (or
   `bin\bun.exe`) and `receipt.json`; lock
   `<GETTY_HOME>/runtimes/bun/.locks/<version>/<target>/.install.lock`; staging
-  `<GETTY_HOME>/runtimes/bun/.staging/<id>/`.
+  `<GETTY_HOME>/runtimes/bun/.staging/<version>/<target>/<id>/` (from 0.3.3, card `k64`:
+  the next holder of the target's lock removes that target's stale entries; before,
+  `.staging/<id>/`, never cleaned).
 - **`status`.** Keys `pin` (the pinned version), `target`, `slot` (absolute path) and
   `state`, one of `ready`, `missing`, `mismatch`. Exit 0 whenever the object was printed;
   1 when the state cannot be determined (for example an unsupported target).
@@ -485,7 +487,8 @@ about 15 minutes in Claude Code 2.1.332; the MCP start runs in parallel to `Sess
   "GETTY_BUN_MIRROR"]` in the server declaration. The entry itself answers `initialize`
   before doing anything that can fail.
 
-Staging cleanup (review H1) is card `k64`, for 0.3.0.
+Staging cleanup (review H1) is card `k64`, for 0.3.0 (done in 0.3.3: staging per target,
+cleaned under the target's lock).
 
 Not in 0.2.0: the Hermes codec, MCP helpers in the SDK, a Windows MCP launcher and the job
 object (`k13`), `k28`.

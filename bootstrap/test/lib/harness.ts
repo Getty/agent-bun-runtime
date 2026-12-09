@@ -811,9 +811,26 @@ export function withoutConfigFile(lines: string[]): string[] {
   return lines.filter((l) => l !== "bun/.config/" && l !== "bun/.config/bunfig.toml 0");
 }
 
-/** Whatever a failed install may leave: staging holds nothing. */
+/**
+ * Whatever an install or a failed install may leave in staging, as paths relative to `.staging`.
+ * Layout from 0.3.3 (k64): `.staging/<version>/<target>/<id>`. The empty `<version>/` and
+ * `<version>/<target>/` directories stay by design and count as clean; every `<id>` entry does not,
+ * and neither does anything that is not a directory at the version or target level (a file, or the
+ * old flat `.staging/<id>` holding files), so a starter that stages elsewhere still shows up.
+ */
 export async function stagingLeft(sb: Sandbox): Promise<string[]> {
-  return listDir(stagingDir(sb));
+  const root = stagingDir(sb);
+  const left: string[] = [];
+  const dirs = async (rel: string[], depth: number): Promise<void> => {
+    const here = join(root, ...rel);
+    for (const name of await listDir(here)) {
+      const path = [...rel, name];
+      if (depth < 2 && (await stat(join(root, ...path))).isDirectory()) await dirs(path, depth + 1);
+      else left.push(path.join("/"));
+    }
+  };
+  await dirs([], 0);
+  return left;
 }
 
 /** Every directory of `runtimes/bun/<version>`: the published slots of that version. */
