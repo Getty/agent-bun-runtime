@@ -151,11 +151,11 @@ exit codes 2 and 7 (agent-bun-runtime `bootstrap/test/polyglot.test.ts`); in CI 
 on linux-x64 and linux-arm64 the same test under `sh` (dash), dash, bash, BusyBox sh and zsh,
 with `--name`, `--name=value` and `--name=a:b` among the arguments and the dash re-run
 guard (a `bash` on `PATH` that is dash ends with one line, exit 1). On Windows the
-same test ran in CI 46031834399 with PowerShell 5.1, PowerShell 7 and Git Bash as the hook
+same test ran in CI 46031834399 and 46035250753 with PowerShell 5.1, PowerShell 7 and Git Bash as the hook
 shell: stdin, stdout and exit codes passed in all three, the `-` arguments in Git Bash (and,
 in CI 46055182446, `--name`, `--name=value` and `--name=a:b` from all three); under
-both PowerShells `'--%'` was lost and `'-Command x'` split (above); CI 46035250753 repeated
-that and showed a `-` followed by another argument failing with exit 1 from all three hook
+both PowerShells `'--%'` was lost and `'-Command x'` split (above); CI 46035250753 also
+showed a `-` followed by another argument failing with exit 1 from all three hook
 shells (the batch part starts Windows PowerShell 5.1). On macOS (`macos-15` and
 `macos-15-intel`, CI 46035250753) the line passed under the system `/bin/sh`, `/bin/bash` 3.2
 and zsh; dash there fails with one `getty-bun: ` line, since macOS has no `/proc` for the

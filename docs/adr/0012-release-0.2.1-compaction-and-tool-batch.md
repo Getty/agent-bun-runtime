@@ -45,3 +45,18 @@ Both additions extend open unions (0009, "Open unions"); `contractVersion` stays
 - Only the Claude Code `PreCompact` path of this release has been executed on Linux x64,
   through hand-written hooks, not the codec; the auto-compaction path is source-checked
   only, plus ruler's measurement. A real Windows host has run neither event.
+
+## Note, 2026-12-08 (card `k84`, unreleased)
+
+The Claude Code codec also delivers `add-context` at `tool-result` on `PreToolUse`,
+alone or beside any `tool-permission`: Claude Code places a `PreToolUse`
+`additionalContext` next to the tool's result, the position `tool-result` already names,
+so no new placement is needed and the union does not grow. This widens 0009's
+`tool-result` (`PostToolUse`) to `PreToolUse` and `PostToolUse` on Claude Code; an
+`add-context` on `PreToolUse` that was `HOOK_EFFECT_UNSUPPORTED` is now delivered. The
+test kit's rule table follows. Executed on Claude Code 2.1.339 in `-p`, Linux x64,
+through the codec and `main()`: alone, with `allow` and with `deny`; with `ask`
+source-checked only. The Codex codec does the same (card `k85`): `additionalContext` in
+the same `hookSpecificOutput` as `deny` or `tool-input`, executed against codex-cli
+0.153.4 (`codex exec`, Linux x64): alone, with `deny` and with `tool-input` the context
+reached the model.

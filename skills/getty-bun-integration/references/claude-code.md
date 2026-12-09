@@ -98,11 +98,12 @@ The release's `docs/sdk.md`, "The Claude Code codec", has the table with the exa
   `null`, is `HOOK_INPUT_INVALID`; `tool_input` and `tool_response` may be any JSON.
   `hostTurnId` is never set (Claude Code has no turn id); `tool.input` is what the model
   sent, only the keys it passed (recorded, 2.1.283).
-- `add-context` at `session-start-input`, `prompt-input`, `tool-result`,
-  `tool-batch-result` (`PostToolBatch`); not on `PreToolUse`, `CwdChanged` or
-  `PreCompact`. Claude Code caps each `additionalContext` and
-  `systemMessage` at 10,000 characters: a longer one is saved to a file and Claude gets
-  the path and a 2,000-character preview. The codec does not enforce the cap.
+- `add-context` at `session-start-input`, `prompt-input`, `tool-result` (`PreToolUse`
+  and `PostToolUse`), `tool-batch-result` (`PostToolBatch`); not on `CwdChanged` or
+  `PreCompact`. One `add-context` per list (the core rejects a second). Claude Code caps
+  each `additionalContext` and `systemMessage` at 10,000 characters: a longer one is
+  saved to a file and Claude gets the path and a 2,000-character preview. The codec does
+  not enforce the cap.
 - `PreToolUse`: `tool-permission` `allow`, `deny` or `ask`. `allow` still leaves the
   user's deny and ask rules in force; the reason of an `allow` goes to the debug log, of
   a `deny` to Claude, of an `ask` to the permission prompt. `tool-input` alone writes
@@ -111,6 +112,12 @@ The release's `docs/sdk.md`, "The Claude Code codec", has the table with the exa
   mode can deny the changed call"; executed by loadguard on 2.1.283, the rewritten
   command ran). With `tool-permission` `allow` or `ask` both go into one output (what
   `AskUserQuestion` and `ExitPlanMode` need); with `deny` it is unsupported.
+- `PreToolUse` with `add-context` at `tool-result`: tells the model something without
+  deciding; alone, the call goes on as without the hook. It also goes beside any
+  decision and beside `tool-input` (not both with `deny`), in one output; with `deny`
+  the model gets the reason and the context. Claude Code puts it next to the call's
+  result (executed through the codec on 2.1.339 in `-p`, Linux x64: alone, with
+  `allow`, with `deny`).
 - `notify-user`: top-level `systemMessage`, a warning shown to the user, on every event
   with rules but `PreCompact`, also beside another effect. On `CwdChanged` it is only a
   brief terminal notification in interactive sessions (skilletor measured on 2.1.322: in
@@ -346,7 +353,7 @@ Bash is not installed (`"shell": "powershell"` selects it explicitly). So the li
   anything else. Keep `&`, `|`, `<`, `>`, `^` and `%` out of the line: on Windows
   `cmd.exe` reads the arguments. Keep `--%` and `-` arguments containing a blank out too:
   under a PowerShell hook shell `'--%'` was lost and `'-Command x'` split (executed,
-  agent-bun-runtime CI 46031834399); no lone `-`, nothing beginning with `-:`
+  agent-bun-runtime CI 46031834399 and 46035250753); no lone `-`, nothing beginning with `-:`
   ([contract.md](contract.md), "Entry arguments pass through unchanged (from 0.2.0)").
 - **Linux/macOS-only plugins** keep the `sh` lines of
   [the first section](#run-hooks-through-the-starter), shell or exec form. Exec form
@@ -368,7 +375,7 @@ Evidence:
   installed on that machine); with BusyBox 1.37.0 and zsh 5.9 installed all 20 passed
   (`bootstrap/README.md`). The PowerShell `exit` tail, run by the windows worker with
   pwsh 7.7.0 on Linux: `sh -c 'exit 2'` as last command gave 1, with the tail 2.
-- **Executed in CI 46031834399, Windows:** the same test with PowerShell 5.1, PowerShell 7
+- **Executed in CI 46031834399 and 46035250753, Windows:** the same test with PowerShell 5.1, PowerShell 7
   and Git Bash as the hook shell, plus `cmd.exe /d /c` on the `.cmd`: stdin and stdout byte
   for byte and the entry's exit code passed in all; the `-` arguments passed under Git
   Bash, while under both PowerShells `'--%'` was lost and `'-Command x'` arrived split
@@ -464,7 +471,7 @@ starter).
 
 **What `run-mcp` does** (0.2.0, as specified in agent-bun-runtime `docs/plan.md`, "Rework
 after the hub review"; starter side executed, `bootstrap/test/run-mcp.test.ts`, locally on
-Linux `sh` and in agent-bun-runtime CI 46055182446 at `dce4797`, 23 of 23 jobs green, on
+Linux `sh` and in agent-bun-runtime CI 46055182446 (pre-rebase `dce4797`, now `f3d83b0` on main), 23 of 23 jobs green, on
 linux-x64, linux-arm64, `macos-15` and `macos-15-intel` under `sh`: `ready` execs under the
 same PID, the wait with a concurrent `ensure`, the stub transcript with `server/discover`,
 signals, the fallback causes, a missing entry file that gets the stub; not run under Claude

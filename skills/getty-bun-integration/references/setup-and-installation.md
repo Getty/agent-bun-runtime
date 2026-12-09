@@ -40,7 +40,7 @@ The starter, not the agent, performs these steps (built; executed, scenarios 1â€
 6. Download `<base>/bun-v<version>/<archive>` from the official release or `GETTY_BUN_MIRROR`; verify the archive SHA256 from the pin block before unpacking; reject an archive with an unexpected or extra member; extract the expected member by name.
 7. Run `bun --version` and compare it with the pin (Windows: killed after 60 s, retried once after a failure, illegal-instruction fallback to the baseline; POSIX: no time bound), then write the receipt.
 8. Publish the complete stage to an **absent** final slot with one atomic rename while holding the mutex. A cross-filesystem copy or move is not such a primitive.
-9. Clear this attempt's status before releasing the mutex, and clean the stage. Keep the permanent lock file. `getty-bun.ps1` then runs `bun --version` on the published `bun.exe` once more and exits 1 if it does not run, leaving the slot published; `getty-bun.sh` does not (open difference, card `agent-bun-runtime k19`, [contract.md](contract.md)).
+9. Clear this attempt's status before releasing the mutex, and clean the stage. Keep the permanent lock file. `getty-bun.ps1` then runs `bun --version` on the published `bun.exe` once more and exits 1 if it does not run, leaving the slot published; `getty-bun.sh` does not (a deliberate Windows difference: antivirus can hold or quarantine a freshly published `bun.exe`; card `agent-bun-runtime k19`, [contract.md](contract.md)).
 
 A crash after publication but before marker cleanup is handled by the next owner validating the slot and cleaning orphan status, not by reinstalling. A failed attempt leaves no partial slot.
 

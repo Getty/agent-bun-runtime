@@ -10,7 +10,7 @@ Target: native Windows **without** Git Bash. **Measured**: the windows-developer
 `umgebung.md`; Claude Code 2.1.287, Windows 11 25H2, PowerShell 5.1.26100).
 **Documented**, **source-checked**: host docs and source, mostly read by the hub finding
 `docs/windows-referenzen.md` in `agent-developer` (commits pinned there); for our own
-code, `getty-bun.ps1` at `8fc6133` with its line. **Executed**: "scenario N" is that
+code, `getty-bun.ps1` at `f814faa` with its line. **Executed**: "scenario N" is that
 scenario of `bootstrap/test/scenarios.test.ts`, run on the 5.1 and 7 legs of CI
 45603412444; other CI runs are named. All other evidence, unchecked parts included, is in
 [bootstrap/README.md](../../../bootstrap/README.md), "Windows starter". Anything else is
@@ -24,6 +24,12 @@ missing, measured) and on PowerShell 7. Not in 5.1: `??`, `?.`, the ternary oper
 `ProcessStartInfo.ArgumentList`, `Join-Path` with more than one child. Keep the file pure
 ASCII: 5.1 reads a file without BOM in the ANSI code page. Start with
 `$ErrorActionPreference = 'Stop'`.
+
+FullLanguage only (k16). Constrained Language Mode refuses the starter's .NET calls; the
+main `catch` checks the mode first and fails through `Write-Error` with a `getty-bun:`
+message (5.1: mid-line in a word-wrapped error block), so FullLanguage pays nothing. Keep every write, Bun start and swallowing `catch` behind the first refused
+call (`[Environment]`, `[System.Exception]`); `bootstrap/test/constrained-language.test.ts`
+guards it. README, Windows starter, language mode.
 
 ## Invocation
 
@@ -78,8 +84,28 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   stdout, abandon the stdin copy (executed: scenario 8b).
 - `CreateNoWindow = $true`, so no console window opens for a hook (source-checked,
   `getty-bun.ps1:501`, `:758`; claude-mem #2869, #3170). Its limit: Ctrl+C in the
-  host's console does not reach Bun, and Bun survives a kill of `powershell.exe` (not
-  checked; `k13`).
+  host's console does not reach Bun (not checked).
+- Bun dies with PowerShell (`k13`): right after the start, `bun.exe` goes into a job
+  object with `KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK` whose only handle PowerShell
+  holds, so a kill of PowerShell by PID ends Bun; Bun's own children stay out of that
+  job (whether they outlive the hook depends on other jobs, e.g. an ssh session's: mixed
+  on the Windows test machine, under real hosts not checked). The C# is compiled once per CLR into
+  `<GETTY_HOME>\cache\getty-bun\job1-clr<N>.dll` by `ensure` (also on a ready slot) and
+  after any install, never by `run` or `run-ready`, which only load it (`UnsafeLoadFrom`,
+  inline, a type literal: never `Add-Type` per hook, never a function returning the type,
+  +15 ms on 5.1) and without it run Bun as before. `ensure` and the install also load the
+  DLL once, built now or earlier: the first load of a new DLL took up to 12 s under pwsh 7
+  and about 0.1 s under 5.1 (Defender on; a scan suspected, not checked), later ones 3 to
+  26 ms, and that first load in a `run` broke scenario 8b's 10 s (4 of 41; 0 of 42 since).
+  After a Defender signature update the rescan may come back (not checked). Temporary
+  file, then rename; a failed compile leaves a permanent `.failed` (delete it to retry).
+  Best effort, silent. Executed on the Windows test machine, 5.1 and 7, 2026-12-09:
+  `bootstrap/test/job-object.test.ts`; per `run` +2/+3 ms without the DLL, -15/+23 ms with
+  it; `ensure` with the build and the load 2.5 to 3.1 s (5.1) and up to about 18 s (pwsh 7:
+  2.7 to 8.4 s, the Windows reviewer's first three rounds about 17 to 18, 11 and 11 s)
+  once, against 1.8 and 0.9 s (earlier builds 2 to 14 s). Limits: a kill in the milliseconds before the bind; the Git Bash
+  forwarding's empty-pipe path, where a kill of bash's PID never reaches PowerShell.
+  README, Windows starter, "Bun ends with the starter".
 - Exit codes: an entry's code on Windows is 0-255, since Bun 1.4.5 exits with the low
   byte itself (executed, CI 45589361806; README, "Limit: exit codes through Git Bash").
   The starter never exits 2 for its own failures; the entry's code passes through, 2
@@ -115,11 +141,13 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 - Probe `bun.exe --version` in staging, before publish. Retry a failed probe once after
   about 1 s (antivirus may hold a fresh `.exe`), never a timed-out one (source-checked,
   `getty-bun.ps1:526-532`, `:650`; the retry is not checked).
-- Open difference from "identical behavior" (card `k19`): `getty-bun.ps1` probes the
-  published `bun.exe` a second time after releasing the lock and fails with exit 1,
+- Deliberate difference from `getty-bun.sh` (decided on `k19`): `getty-bun.ps1` probes
+  the published `bun.exe` a second time after releasing the lock and fails with exit 1,
   leaving the slot as published, if that probe does not pass; the next call takes the
-  fast path (source-checked, `getty-bun.ps1:675-681`). `getty-bun.sh` and the README
-  have no such second probe.
+  fast path (source-checked, `getty-bun.ps1:675-681`). Why Windows only: antivirus can
+  hold or quarantine a freshly published `bun.exe`, and the probe reports that once;
+  `getty-bun.sh` has no such probe and gets none. README, Windows starter, "Probe after
+  publish".
 
 ## Lock and publish
 
@@ -129,7 +157,11 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   on failure. Only the staging probe runs Bun while the lock is held. Waiting is a retry
   loop with a short sleep until the deadline. Not a named mutex (`Local\` is per logon
   session).
-- Stage under `runtimes\bun\.staging\<id>\`, publish with `[System.IO.Directory]::Move`.
+- Stage under `runtimes\bun\.staging\<version>\<target>\<id>\` (from 0.3.3, `k64`): under
+  the lock, after the slot re-check, one `Directory.Delete(<that target dir>, $true)`
+  (else `File.Delete`), errors swallowed, removes the target's stale entries; a junction
+  or symlink there is removed, not followed. The empty `<version>\<target>\` stays; old
+  flat `.staging\<id>\` entries are kept. Publish with `[System.IO.Directory]::Move`.
   Antivirus can hold a freshly written `.exe`: retry moves and deletes on a sharing
   violation, bounded (about 10 s), then fail. Never fall back to copying into a slot.
 
@@ -163,8 +195,8 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   `fd93df2`), but it is not an MVP target: fail with a message naming it (executed,
   simulated through `PROCESSOR_ARCHITECTURE`, CI 45572032454).
 - AVX2 via `IsProcessorFeaturePresent(40)` through `Add-Type`, only when no slot exists
-  (install, `status`); if it cannot load (Constrained Language Mode, no compiler), use
-  `x64-baseline`. An x64 probe that dies with `STATUS_ILLEGAL_INSTRUCTION`
+  (install, `status`); if it cannot load (no compiler), use `x64-baseline`. Constrained
+  Language Mode never gets that far (Language level). An x64 probe that dies with `STATUS_ILLEGAL_INSTRUCTION`
   (`-1073741795`) publishes nothing; then install `windows-x64-baseline` under its own
   lock, as Bun's `install.ps1` does. The `Add-Type` check: executed, CI 45572032454
   (it chose `windows-x64`). The fallback: source-checked (`getty-bun.ps1:692-709`), a

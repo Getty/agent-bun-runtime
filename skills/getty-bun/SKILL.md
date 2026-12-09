@@ -20,14 +20,20 @@ an entry: skill `getty-bun-integration`.
 <GETTY_HOME>/runtimes/bun/<version>/<target>/bin/bun[.exe]   one immutable slot
 <GETTY_HOME>/runtimes/bun/<version>/<target>/receipt.json
 <GETTY_HOME>/runtimes/bun/.locks/<version>/<target>/          install lock, .installing
-<GETTY_HOME>/runtimes/bun/.staging/<id>/                      installs in progress
+<GETTY_HOME>/runtimes/bun/.staging/<version>/<target>/<id>/  installs in progress
+<GETTY_HOME>/cache/getty-bun/job1-clr<N>.dll[.failed]        Windows: ends Bun with PowerShell (k13); delete .failed and the next ensure retries
 ```
 
 `GETTY_HOME` defaults to `~/.getty` (Windows: `%USERPROFILE%\.getty`). Targets:
 `linux-x64`, `linux-x64-baseline` (no AVX2), `linux-aarch64`, `darwin-x64`,
-`darwin-aarch64` (also for a Rosetta shell on Apple silicon), `windows-x64`,
-`windows-x64-baseline`. On x64 the starter uses whichever of the `-x64` and the
-`-baseline` slot exists, the `-x64` one first, and reads the CPU only when neither does.
+`darwin-aarch64`, `windows-x64`, `windows-x64-baseline`. On Linux and Windows x64 the
+starter uses whichever of the `-x64` and the `-baseline` slot exists, the `-x64` one
+first, and reads the CPU only when neither does. On an x86_64 macOS shell it takes
+`darwin-x64`, then `darwin-aarch64`, whichever slot exists (from 0.3.3); only with neither
+does it ask `sysctl`, and a Rosetta shell on Apple silicon then installs `darwin-aarch64`.
+An Intel Mac whose `GETTY_HOME` is shared with an Apple-silicon Mac and holds only the
+`darwin-aarch64` slot takes that slot and cannot run it; remove the slot or give each Mac
+its own `GETTY_HOME`.
 Not supported: musl (Alpine), Windows on ARM; the starter fails with a message naming the
 target. macOS (from agent-bun-runtime 0.2.0): the scenario suite passed on the CI runners
 `macos-15` (arm64) and `macos-15-intel` (x64), agent-bun-runtime CI 46035250753; a Mac

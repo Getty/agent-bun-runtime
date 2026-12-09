@@ -55,7 +55,7 @@ const RULES: Record<Host, Readonly<Record<string, EventRule>>> = {
   "claude-code": {
     SessionStart: { placement: "session-start-input" },
     UserPromptSubmit: { placement: "prompt-input" },
-    PreToolUse: { toolPermission: true },
+    PreToolUse: { placement: "tool-result", toolPermission: true },
     PostToolUse: { placement: "tool-result" },
     PostToolBatch: { placement: "tool-batch-result" },
     PreCompact: { plainText: true },
@@ -65,7 +65,7 @@ const RULES: Record<Host, Readonly<Record<string, EventRule>>> = {
     SessionStart: { placement: "session-start-input" },
     SubagentStart: { placement: "subagent-input" },
     UserPromptSubmit: { placement: "prompt-input" },
-    PreToolUse: { toolPermission: true },
+    PreToolUse: { placement: "tool-result", toolPermission: true },
     PostToolUse: { placement: "tool-result" },
   },
 };

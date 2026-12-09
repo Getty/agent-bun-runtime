@@ -1,6 +1,75 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - CI: the real-download job gains a macos-15 (arm64) leg with sh, the
+    place where macOS's curl and GitHub's redirects meet a darwin archive.
+  - CI: on Windows the scenario suite writes a JUnit report, and a step fails
+    the leg when a test skipped that is not on the allow-list
+    .github/expected-skips-windows.json, or when fast-target.test.ts or
+    another file that must not skip skipped or ran nothing.
+  - The consumer skills and the bootstrap README state the Windows
+    argument rules as executed: no dash arguments through -File (CI run
+    46035250753 on PowerShell 5.1 and pwsh 7), and no entry argument for
+    the missing-entry failure; the run labels name the commits on main.
+  - Documented as a deliberate difference of the Windows starter: after
+    publishing, getty-bun.ps1 probes bun.exe once more and exits 1 with a
+    getty-bun: line if it does not run (antivirus can hold or quarantine it);
+    getty-bun.sh has no such probe. No starter code changes.
+  - getty-bun.ps1 puts bun.exe into a job object that ends with PowerShell,
+    so a host that kills powershell.exe by its PID no longer leaves Bun
+    running. The helper class is compiled once per CLR into
+    GETTY_HOME\cache\getty-bun\job1-clr<N>.dll by ensure and after an
+    install; run and run-ready only load it, and without it run Bun as
+    before. Bun's own children stay out of the job. Consumers re-render
+    their starter.
+  - getty-bun.sh and getty-bun.ps1 stage each install in
+    runtimes/bun/.staging/<version>/<target>/<id>/, and the holder of the
+    target's lock first removes that target's whole staging directory, so the
+    stage of a killed install no longer stays for good. Stages of earlier
+    starters are kept. Consumers re-render their starter.
+  - The nunjucks action of the CI workflows installs from its own
+    package.json and bun.lock with --frozen-lockfile.
+  - Codex codec: add-context on PreToolUse is delivered at tool-result, alone
+    or beside deny or tool-input, as additionalContext last in the same
+    hookSpecificOutput; the test kit's Codex rules follow.
+  - getty-bun.ps1: under Constrained Language Mode (AppLocker or WDAC script
+    enforcement) the starter fails with a getty-bun: message naming the
+    language mode and exit 1, instead of PowerShell's own method-invocation
+    error; FullLanguage is unchanged. Consumers re-render their starter.
+  - getty-bun.sh: on an x86_64 macOS the starter takes an existing darwin-x64
+    slot first, then darwin-aarch64, and runs sysctl only when neither
+    exists, so a ready slot costs no fork. Consumers re-render their starter.
+  - The publish workflow checks before it publishes: typecheck, SDK tests and
+    the tagged commit being on main, in a job without id-token; the publish
+    job uploads exactly the tarball that job packed, with npm pinned to
+    11.21.3.
+  - getty-bun.ps1 removes every case variant of BUN_OPTIONS,
+    BUN_INSPECT_PRELOAD, BUN_INSPECT, BUN_INSPECT_CONNECT_TO, NODE_PATH,
+    NODE_COMPILE_CACHE, BUN_INTERNAL_WEBVIEW_HOST and
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH before it starts Bun, so a variant set
+    from Git Bash or MSYS (bun_options beside BUN_OPTIONS) no longer reaches
+    the entry. Consumers re-render their starter.
+  - getty-bun.sh: an install whose linux-x64 probe dies with SIGILL (a CPU
+    that reports avx2 and does not run it) now installs linux-x64-baseline
+    under its own lock, silently, as getty-bun.ps1 does on Windows. Consumers
+    re-render their starter. A published linux-x64 slot is still taken by the
+    fast path.
+  - Output to a file opened for append is exact: main() writes stdout and
+    stderr through write(2) at the descriptor's own position, so `>>` and
+    `2>>` no longer gain NUL padding on payloads of 4 KB or more. A full
+    non-blocking pipe is retried until the reader drains it; no byte is lost.
+  - getty-bun.sh: a failed wget download ends its failure line with the last
+    line of wget's own stderr (the reason), as a curl one ends with curl's;
+    wget runs with -nv instead of -q. Consumers re-render their starter.
+  - Claude Code PreToolUse now delivers add-context at tool-result (it was
+    HOOK_EFFECT_UNSUPPORTED), alone or beside allow, ask or deny; the model
+    gets it next to the call's result. Consumers' conformance suites
+    (@getty/agent-bun-runtime/testing) gain PreToolUse add-context rows.
+    Codex is unchanged.
+  - getty-bun.ps1 reads the process's argument vector only when it is itself
+    the -File script: an outer script of the same name that calls it in
+    process no longer hands it the outer arguments. Consumers re-render
+    their starter.
   - The getty-bun-install skill points to skilletor's docs/usage.md for
     shipping a rendered skill in a plugin.
   - The README is a first screen; the SDK reference moved to docs/sdk.md and

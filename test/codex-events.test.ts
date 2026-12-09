@@ -265,8 +265,8 @@ describe("encode: add-context at prompt-input and tool-result", () => {
     }
   });
 
-  test("PreToolUse has no add-context placement at all", () => {
-    for (const placement of ["session-start-input", "subagent-input", "prompt-input", "tool-result"] as const) {
+  test("PreToolUse accepts add-context only at tool-result; the other three placements are refused", () => {
+    for (const placement of ["session-start-input", "subagent-input", "prompt-input"] as const) {
       unsupported(() => encode([addContext(placement)], fixtureSync(PRE_BASH)));
     }
   });

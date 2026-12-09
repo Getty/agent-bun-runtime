@@ -251,7 +251,16 @@ process.stdout.write(JSON.stringify({
 
 const mine: string[] = [];
 afterEach(async () => {
-  while (mine.length) await rm(mine.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // k74: log and go on, as cleanupAll does (a failed removal names its path); sandbox() tracks the same
+  // directory, so cleanupAll tries it too and this hook is not what keeps the temp dir from leaking.
+  while (mine.length) {
+    const dir = mine.pop()!;
+    try {
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (e) {
+      console.warn(`[bootstrap-test] cleanup of ${dir} failed: ${e}`);
+    }
+  }
 });
 
 interface Loaders {

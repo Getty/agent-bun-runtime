@@ -28,7 +28,9 @@ rest, curl `--max-time` or wget under `timeout --foreground`; the `.part` stays;
   same block format; nothing else selects a version.
 - **Slots.** `<GETTY_HOME>/runtimes/bun/<version>/<target>/bin/bun[.exe]` plus
   `receipt.json`. Locks in `runtimes/bun/.locks/<version>/<target>/.install.lock`,
-  staging in `runtimes/bun/.staging/<id>/` on the same filesystem; from 0.2.0 the archive
+  staging in `runtimes/bun/.staging/<version>/<target>/<id>/` on the same filesystem (from
+  0.3.3, k64: the lock holder first removes that target's whole staging directory, by its
+  built path, never a glob; earlier starters' `.staging/<id>/` stay); from 0.2.0 the archive
   downloads to `runtimes/bun/.downloads/<version>/<target>/<archive>.part`, only under
   the lock, and an interrupted install resumes it (a checksum mismatch deletes it). `GETTY_HOME`
   defaults to `~/.getty` (Windows: the user profile's `.getty`, not `$HOME`).
@@ -77,17 +79,30 @@ rest, curl `--max-time` or wget under `timeout --foreground`; the `.part` stays;
   `run` passes the entry's code through unchanged, 2 included. On Windows that code is
   0-255: Bun 1.4.5 itself exits with the low byte.
 - **Same behavior.** Both starters pass the same scenario suite with the same exit
-  codes and the same `status` JSON keys. A difference is a bug in one of them; open:
-  the second `bun --version` probe after publish, only in `getty-bun.ps1` (`k19`).
+  codes and the same `status` JSON keys. A difference is a bug in one of them, with one
+  deliberate exception (`k19`): `getty-bun.ps1` probes `bun --version` once more after
+  publish and exits 1 if the published `bun.exe` does not run (antivirus can hold or
+  quarantine it); the slot stays published, the next call takes the fast path.
+  `getty-bun.sh` gets no such probe: POSIX has no such hazard to report.
 
 ## Target detection
 
 Linux and macOS (`getty-bun.sh`, from 0.2.0): `uname -sm` (`x86_64` -> `x64`,
-`aarch64`/`arm64` -> `aarch64`; on macOS a Rosetta shell, `sysctl.proc_translated` = 1,
-still selects `darwin-aarch64`). On Linux x64 the fast path takes the first slot that
+`aarch64`/`arm64` -> `aarch64`). On macOS x86_64 the fast path takes the first slot that
+exists of `darwin-x64`, then `darwin-aarch64` (from 0.3.3, k71); only with neither does it
+fork `/usr/sbin/sysctl -n sysctl.proc_translated`, and `1` (a Rosetta shell) selects
+`darwin-aarch64`. Limit: an Intel Mac whose `GETTY_HOME` is shared with an Apple-silicon
+Mac and holds only `darwin-aarch64` takes that slot and every `run` fails on the exec
+(`bootstrap/README.md`, "Limit: slot first on an x86_64 macOS"). Evidence: executed on
+Linux with a faked `uname` and a counting `sysctl` (`bootstrap/test/darwin-sysctl.test.ts`,
+only where `unshare -rm` works; else it skips, as on macOS, where SIP keeps `/usr/sbin`
+read-only): the `macos-15-intel` leg shows the slot path works, not that `sysctl` stays
+uncalled; that is not checked on macOS. On Linux x64 the fast path takes the first slot that
 exists of `linux-x64`, then `linux-x64-baseline`, as on Windows; only with neither does
 it read the first `flags` line of `/proc/cpuinfo` (one `sed`, never a shell `read` loop:
-that cost 26 ms per hook): no `avx2` or unreadable -> baseline. macOS has `darwin-x64`
+that cost 26 ms per hook): no `avx2` or unreadable -> baseline. An install whose
+`linux-x64` probe exits 132 (SIGILL) publishes nothing; `linux-x64-baseline` then
+installs under its own lock, as on Windows (install path only, k12). macOS has `darwin-x64`
 and `darwin-aarch64`, no baseline. musl is not a target: detect it and fail with a
 message. A `# platforms` line in the pin block that does not list the OS ends `run`,
 `run-ready` and `ensure` with exit 0 before detection; `status` says `undeclared`.

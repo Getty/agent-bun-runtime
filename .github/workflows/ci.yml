@@ -125,7 +125,9 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          bun test bootstrap/test 2>&1 | tee "$RUNNER_TEMP/scenarios.log"
+          mkdir -p .dev
+          rm -f .dev/scenarios-junit.xml
+          bun test bootstrap/test --reporter=junit --reporter-outfile=.dev/scenarios-junit.xml 2>&1 | tee "$RUNNER_TEMP/scenarios.log"
       - name: No missing-shell skip on Windows
         # Second line behind the suite, which turns a missing shell on Windows into a
         # failure itself: the skip reasons testWhen logs for a missing shell or Git Bash
@@ -137,6 +139,14 @@ jobs:
             echo "a shell the Windows legs must have was skipped" >&2
             exit 1
           fi
+      - name: Only the expected skips on Windows
+        # The log grep above knows two reasons. This checks every skipped test in the suite's
+        # JUnit report against the allow-list (.github/expected-skips-windows.json: file plus
+        # test name, with the reason by design), and fails when fast-target.test.ts or another
+        # neverSkip file skipped or ran nothing. Entries that matched no skip print as warnings.
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bun .github/scripts/assert-expected-skips.ts .github/expected-skips-windows.json .dev/scenarios-junit.xml
 
   static:
     name: shellcheck and static checks
@@ -156,6 +166,21 @@ jobs:
           shellcheck bootstrap/getty-bun.sh
           # getty-bun.cmd is a cmd/sh polyglot: the sh half is what shellcheck reads.
           shellcheck -s sh bootstrap/getty-bun.cmd
+      - name: actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          # Release archive by exact version and checksum; with shellcheck on PATH
+          # actionlint also checks the run: blocks.
+          dir=$(mktemp -d)
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$dir/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $dir/$archive" | sha256sum -c -
+          tar xzf "$dir/$archive" -C "$dir" actionlint
+          "$dir/actionlint" -version
+          "$dir/actionlint" -color .github/workflows/*.yml
       - name: Starters are pure ASCII
         run: |
           # Windows PowerShell 5.1 reads a file without BOM in the ANSI code page; the sh
@@ -189,8 +214,11 @@ jobs:
         run: bun bootstrap/render-template.ts --nunjucks "$GETTY_BUN_TEST_NUNJUCKS/node_modules/nunjucks"
 
   real-download:
-    # The plan asks for one real-download job. Two legs of one job (the ci-worker's call):
-    # sh on Linux, and Windows PowerShell 5.1, whose TLS defaults are the risk the leg
+    # The plan asks for one real-download job. Three legs of one job (the ci-worker's call):
+    # sh on Linux; sh on macOS arm64 (macos-15), the one place macOS's curl and GitHub's
+    # redirects meet a darwin archive (k69; every other macOS leg uses fixtures; the x64
+    # macOS archive goes through the same curl and redirect path, so the Intel runner is
+    # left out); and Windows PowerShell 5.1, whose TLS defaults are the risk that leg
     # exists for.
     name: real download (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -200,6 +228,7 @@ jobs:
       matrix:
         include:
           - { name: linux-x64 sh, os: ubuntu-latest, starter: sh }
+          - { name: macos-arm64 sh, os: macos-15, starter: sh }
           - { name: windows powershell, os: windows-latest, starter: powershell }
     env:
       GETTY_BUN_TEST_STARTER: ${{ matrix.starter }}

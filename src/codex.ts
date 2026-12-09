@@ -3,8 +3,9 @@
  * `PreToolUse` and `PostToolUse`; any other event is decoded generically.
  *
  * Every Codex rule below is source-checked against openai/codex
- * 3f65e9f13165d85d1b1fbe20ce06c55758f927b9, never executed; paths are relative to its
- * repository root. Real Codex runs are phase 3a (k22).
+ * 3f65e9f13165d85d1b1fbe20ce06c55758f927b9; paths are relative to its repository root.
+ * Only the `PreToolUse` context placement is also executed (k85); real Codex runs are
+ * phase 3a (k22).
  */
 import { decodeGenericEvent, defineCodec, type HookCodec } from "./codec.js";
 import { createInvocation, type HookInvocation } from "./context.js";
@@ -50,9 +51,12 @@ const EVENTS: Readonly<Record<CodexEvent, EventRule>> = {
   },
   // PreToolUseCommandInput, schema.rs:276-297, built at
   // codex-rs/hooks/src/events/pre_tool_use.rs:181-197. Codex reads `additionalContext`
-  // here too (pre_tool_use.rs:230-240), but the vocabulary has no placement for it.
+  // (pre_tool_use.rs:230-240) and puts it next to the call's result: executed on
+  // codex-cli 0.153.4 (Linux x64, 2026-12-08, k85), alone, beside deny and beside
+  // allow with updatedInput, the context reached the model.
   PreToolUse: {
     lifts: ["turn_id", "tool_name"],
+    placement: "tool-result",
   },
   // PostToolUseCommandInput, schema.rs:321-343, built at
   // codex-rs/hooks/src/events/post_tool_use.rs:154-170 after a successful tool call
@@ -150,7 +154,7 @@ function hasLoneSurrogate(value: unknown): boolean {
  * pre_tool_use.rs:220-266, post_tool_use.rs:193-262): one object for the whole effect list
  * and one LF. Its keys are only `hookSpecificOutput` and `systemMessage`, in that order,
  * whatever the order of the list; inside `hookSpecificOutput`, `hookEventName` comes
- * first, then the fields of the one effect that fills it, in the order shown below. The
+ * first, then the fields of the decision or rewrite, then `additionalContext`. The
  * order is the codec's choice, not Codex's: serde reads the object by key. No other key:
  * the output wires deny unknown fields (schema.rs:128-141, :143-156, :229-256, :385-425,
  * :427-450), and an output that fails to parse fails the hook.
@@ -160,7 +164,8 @@ function hasLoneSurrogate(value: unknown): boolean {
  * - `add-context` at the event's one placement:
  *   `{"hookSpecificOutput":{"hookEventName":"<event>","additionalContext":<text>}}`.
  *   `additionalContext` is used as is (session_start.rs:264-272,
- *   codex-rs/hooks/src/events/common.rs:48-66). `PreToolUse` has no placement.
+ *   codex-rs/hooks/src/events/common.rs:48-66). On `PreToolUse` the placement is
+ *   `tool-result`, the context next to the call's result.
  * - `tool-permission` on `PreToolUse`, decision `deny`:
  *   `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":<reason>}}`.
  *   Codex blocks the call with the trimmed reason (output_parser.rs:144-152, :514-521,
@@ -196,9 +201,11 @@ function hasLoneSurrogate(value: unknown): boolean {
  *   `systemMessage` next to that effect's `hookSpecificOutput`. `tool-permission` and
  *   `tool-input` together are `HOOK_EFFECT_UNSUPPORTED`: Codex fails the hook on
  *   `updatedInput` beside `deny` (output_parser.rs:444-450), and the `allow` it takes
- *   beside `updatedInput` grants nothing. `add-context` with either has no `PreToolUse`
- *   placement. One effect the codec cannot deliver fails the whole list; nothing is
- *   dropped.
+ *   beside `updatedInput` grants nothing. `add-context` on `PreToolUse` joins either in
+ *   the same `hookSpecificOutput`, after its fields:
+ *   `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":<reason>,"additionalContext":<text>}}`,
+ *   likewise after `updatedInput`. One effect the codec cannot deliver fails the whole
+ *   list; nothing is dropped.
  * - `HOOK_EFFECT_UNSUPPORTED` (stage `encode`) for any other placement or event, for a
  *   string to write with an unpaired surrogate (the context text, the `notify-user` text,
  *   the reason, any key or string inside the new input: JSON.stringify writes it as a
@@ -223,7 +230,7 @@ export const codex: HookCodec = defineCodec("codex", {
       throw inputInvalid(`Codex ${event} input: ${key} is ${typeName(value)}, expected a string`);
     }
     const toolName = stringField(input, "tool_name");
-    const hasTool = lifts.includes("tool_name") && toolName !== undefined && "tool_input" in input;
+    const hasTool = lifts.includes("tool_name") && toolName !== undefined && input.tool_input !== undefined;
     return createInvocation({
       host: HOST,
       nativeEvent: event,
@@ -248,9 +255,10 @@ export const codex: HookCodec = defineCodec("codex", {
         "Codex PreToolUse cannot deliver tool-permission and tool-input together: Codex fails the hook on updatedInput beside deny, and its allow beside updatedInput grants nothing",
       );
     }
-    // At most one effect fills hookSpecificOutput: add-context has no PreToolUse
-    // placement, and tool-permission with tool-input is rejected above.
+    // hookSpecificOutput holds at most one decision or rewrite (tool-permission with
+    // tool-input is rejected above) and at most one context (the core rejects a second).
     let specific: Readonly<Record<string, unknown>> | undefined;
+    let context: Readonly<Record<string, unknown>> | undefined;
     let systemMessage: string | undefined;
     for (const effect of effects) {
       switch (effect.kind) {
@@ -263,7 +271,7 @@ export const codex: HookCodec = defineCodec("codex", {
           systemMessage = effect.text;
           break;
         case "add-context":
-          specific = encodeContext(event, effect);
+          context = encodeContext(event, effect);
           break;
         case "tool-permission":
           if (event !== "PreToolUse") throw unsupported(`Codex ${event} cannot deliver tool-permission, only PreToolUse`);
@@ -280,7 +288,9 @@ export const codex: HookCodec = defineCodec("codex", {
       }
     }
     const output: Record<string, unknown> = {};
-    if (specific !== undefined) output.hookSpecificOutput = { hookEventName: event, ...specific };
+    if (specific !== undefined || context !== undefined) {
+      output.hookSpecificOutput = { hookEventName: event, ...specific, ...context };
+    }
     if (systemMessage !== undefined) output.systemMessage = systemMessage;
     return `${JSON.stringify(output)}\n`;
   },

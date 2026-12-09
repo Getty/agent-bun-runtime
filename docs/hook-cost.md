@@ -84,10 +84,12 @@ The hub review of 0.2.0 (agent-developer, 2026-11-27) read the per-hook cost of 
 `macos-15-intel` leg (`darwin-x64`) of CI run 46040193580 at `30401e0`: about 17 ms for the
 starter over Bun. Suspected cause, not measured: on x86_64 macOS `getty-bun.sh` forks
 `/usr/sbin/sysctl` on every call to detect a Rosetta shell; native Apple silicon
-(`macos-15`) never runs it. Avoiding the fork with the Linux slot-first rule (take an
-existing `darwin-aarch64`, then `darwin-x64` slot, call `sysctl` only when neither exists)
-is card `k71`; it needs a new measurement on `macos-15-intel` to show whether `sysctl` is
-the cost.
+(`macos-15`) never runs it. From 0.3.3 (card `k71`) an x86_64 macOS
+takes an existing `darwin-x64`, then `darwin-aarch64` slot and calls `sysctl` only when
+neither exists (x64 first, so an Intel Mac sharing a `GETTY_HOME` with an Apple-silicon
+Mac is not sent to an arm64 Bun). That no `sysctl` runs when a slot is ready is executed
+on Linux only (faked `uname`, counted `sysctl`, `bootstrap/test/darwin-sysctl.test.ts`).
+The cost on `macos-15-intel` is not measured yet: it needs a CI run after the push.
 
 ## Reading
 

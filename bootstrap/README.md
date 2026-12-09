@@ -53,7 +53,10 @@ below are behavior.
   `getty-bun.sh` those of curl (http, https, file, ...) or, without curl, of wget (http,
   https, ftp; no file); `getty-bun.ps1` http, https and file. (file with curl: executed,
   CI 45589361806, scenario jobs linux-x64 139119150180 and linux-arm64 139119150223; the
-  wget path: not checked, the suite never runs it. file with `getty-bun.ps1`: executed,
+  wget path: the suite never runs it; by hand, GNU Wget 1.25.0 on Linux, a file mirror
+  ends in `failed (wget exit 1): <url>: Unsupported scheme.`. A failed wget download's
+  line ends with the last line of wget's own stderr, as a curl one ends with curl's
+  (k17; `bootstrap/test/wget-reason.test.ts`). file with `getty-bun.ps1`: executed,
   CI 45589361806, scenario jobs Windows PowerShell 5.1 139119150551 and PowerShell 7
   139119150607, and a local run with pwsh 7 on Linux, not in CI.)
 - `sha256`: the archive's SHA256, 64 lowercase hex digits, copied from the signature-
@@ -456,13 +459,52 @@ holder overwrites it); its staging directory goes too while a download or a pack
 runs, since the watchdog beside that job (below, "Download") stops the job, waits up to
 5 s for it and removes the starter's own staging directory, never `.installing` and never
 `.downloads`. A SIGKILL of the starter's whole process group, which ends the watchdog with
-it, or a power loss leaves both behind, and nothing removes the stale
-`runtimes/bun/.staging/<id>/` in the MVP (no garbage collection), with the distribution
+it, or a power loss leaves both behind, the stale staging directory with the distribution
 fallback's package, lists or dnf metadata in it when one ran (`unzip/`: 23 MB 4 s into
 apt's private update, 125 MB 22 s into dnf on `almalinux:8`; below, "Without an extractor
-or fetcher"). A staging directory is safe to delete while no install runs; a published
-slot never refers to it, and with the install's time limit (below, "Download") one older
-than the lock wait plus 330 s belongs to no running install.
+or fetcher"), until the next install of the same version and target removes it.
+
+### Staging per target (from 0.3.3, k64)
+
+Each install stages in its own directory
+`runtimes/bun/.staging/<version>/<target>/<id>/` (the target's staging directory, beside
+`.locks/<version>/<target>/` and `.downloads/<version>/<target>/`), on the slots'
+filesystem. Both starters, the same rules:
+
+- **Under the target's lock only.** After taking the lock and re-checking the slot (ready
+  or mismatching: no cleanup, no staging), the holder removes the target's whole staging
+  directory `.staging/<version>/<target>/` with one recursive delete of that path, then
+  creates it again and its own `<id>/` in it. Every entry there is stale: an install
+  stages only while it holds that lock, and the holder's own entry does not exist yet.
+- **Only that path.** The path is built by the starter from `GETTY_HOME`, the pin's
+  version and the target, never a glob or a listing (`rm -rf -- "$staging_root"` in
+  `getty-bun.sh`; `[System.IO.Directory]::Delete($stagingRoot, $true)`, else
+  `[System.IO.File]::Delete` for a file, in `getty-bun.ps1`). A symlink at that path is
+  removed, never followed; on Windows a junction or directory symlink too, which
+  `Directory.Delete` removes without recursing into it (.NET Framework and .NET alike;
+  executed on the Windows test machine, Windows PowerShell 5.1 and pwsh 7, 2026-12-09, a probe of the two
+  calls: a junction, a directory symlink, a dangling junction and a file at the path
+  went, the link target's files stayed; a junction inside the directory went unfollowed,
+  but that pass threw and left the emptied directory for the next holder). That holds for
+  the last component only: a symlink or junction at `.staging` or `.staging/<version>` is
+  followed, in both starters, since `rm -rf` and `Directory.Delete` resolve the parent
+  components of the path like any other call (derived, not executed). Another target's or
+  another version's staging directory is never touched, nor `.staging/` itself.
+- **Silent.** A delete that fails (a file in use, a permission) is ignored: what stays
+  goes with a later holder, and the install goes on; only creating the own `<id>/` can
+  fail the install, as before.
+- **Not on the fast path.** A ready slot, `run-ready` and `run-mcp` read no staging
+  directory and delete nothing; a leftover stays until the next install of its target.
+- **The directories stay.** `.staging/<version>/<target>/` stays, empty, after an install,
+  like the lock and download directories; only the `<id>/` entries come and go. (Removing
+  the empty `<version>/` would race with another target's `mkdir` of its own directory
+  in it.)
+- **Earlier layout.** Starters before 0.3.3 staged in `.staging/<id>/` (`getty-bun.sh`:
+  8 characters from `mktemp`; `getty-bun.ps1`: 11 from `GetRandomFileName`). Those entries
+  are not removed: an older starter on the same `GETTY_HOME` may be installing into one
+  under the lock of any version and target, and the entry does not say which. They are safe to delete by hand while no install runs; a published slot never
+  refers to one, and with the install's time limit (below, "Download") one older than the
+  lock wait plus 330 s belongs to no running install.
 
 ## Starting Bun: no project configuration
 
@@ -541,6 +583,21 @@ starter that finds the marker set (a nested one, or `getty-bun.ps1` forwarded to
 starts. `getty-bun.sh` keeps an empty value; on Windows an empty variable is an unset one.
 `bootstrap/test/user-env.test.ts` checks what the entry sees.
 
+**Case variants on Windows (k37).** Bun 1.4.5 on Windows reads these names in any case,
+and one Windows environment can hold several case variants side by side (`BUN_OPTIONS` and
+`bun_options`, set from Git Bash, MSYS or Cygwin), while one removal by name takes only the
+first match. So `getty-bun.ps1` removes every case variant of `BUN_OPTIONS`,
+`BUN_INSPECT_PRELOAD`, `BUN_INSPECT`, `BUN_INSPECT_CONNECT_TO`, `NODE_PATH`,
+`NODE_COMPILE_CACHE`, `BUN_INTERNAL_WEBVIEW_HOST` and `BUN_RUNTIME_TRANSPILER_CACHE_PATH`,
+the last before it sets it to `0`, which alone would leave the other variants beside it.
+`GETTY_BUN_ORIG_<name>` keeps only the variant Windows returns first for the name; the
+others are not saved (`getty-bun.ps1:978-983`). `getty-bun.sh` needs none of this: POSIX
+names are case-sensitive and Bun reads the exact ones. (Executed on the Windows test machine, Windows 11
+build 26300, Windows PowerShell 5.1.26100 and pwsh 7, `bootstrap/test/env-case.test.ts`
+(Windows legs): two and three case variants of `BUN_OPTIONS`, each a `--preload`, and of
+`BUN_RUNTIME_TRANSPILER_CACHE_PATH`; without the change a preload ran and the entry saw
+the caller's cache value. The other six names go through the same loop: source-checked.)
+
 Variables Bun reads that the starters keep, because they load no code (k40, k48):
 
 | Variable | Bun 1.4.5 source | Verdict |
@@ -564,10 +621,13 @@ ran the entry unchanged.)
 
 ## POSIX starter: tools
 
-`getty-bun.sh` runs under any POSIX `sh` (tested with `dash` and `busybox sh`) on Linux
-and macOS. The fast path uses only shell builtins and `uname`, plus `sed` on Linux x64
-while neither x64 slot exists and `/usr/sbin/sysctl` on an x64 macOS (below, "POSIX
-starter: targets"); `run-mcp` adds `sleep` while it waits and `awk` for its stub
+`getty-bun.sh` runs under any POSIX `sh` (tested with `dash` and `busybox sh`; under
+`busybox sh` BusyBox's own `unzip` is never the extractor, so an install under Debian's
+`busybox-static`, whose applets run before `PATH`, takes `bsdtar`, `python3` or the
+distribution's `unzip` package, as the `unzip` row below says) on Linux and macOS. The
+fast path uses only shell builtins and `uname`, plus `sed` on Linux x64
+while neither x64 slot exists and `/usr/sbin/sysctl` on an x64 macOS while neither
+darwin slot exists (below, "POSIX starter: targets"); `run-mcp` adds `sleep` while it waits and `awk` for its stub
 (below, "`run-mcp`"). An install also needs, on `PATH`:
 
 | Tool | Requirement |
@@ -611,7 +671,7 @@ Without an extractor on `PATH` (and with a fetcher), the apt family (Debian, Ubu
 for a user other than root, the dnf family (Fedora and the RHEL family: executed on
 AlmaLinux 8; RHEL itself with its subscription repositories is not checked) get Info-ZIP
 `unzip` from the distribution's own package before the Bun download, without root. It goes
-into the install's staging directory under the lock (`runtimes/bun/.staging/<id>/unzip/`),
+into the install's staging directory under the lock (`runtimes/bun/.staging/<version>/<target>/<id>/unzip/`),
 runs from there by absolute path and is removed with the staging directory on every exit,
 so the store keeps no `unzip` and the next install fetches it again. The decision, with the
 second network source it brings: [ADR 0016](../docs/adr/0016-distribution-unzip-fallback.md).
@@ -710,10 +770,68 @@ fails closed, and a mismatching `linux-x64` slot is never skipped for a ready ba
 one. Only when neither exists does it read the CPU: `linux-x64` when the first `flags`
 line of `/proc/cpuinfo` lists `avx2` (one `sed` that stops at that line), otherwise or
 when it cannot be read `linux-x64-baseline`. `status` with neither slot reports `missing`
-and that detected target. macOS (`Darwin`): `arm64` -> `darwin-aarch64`; `x86_64` ->
-`darwin-x64`, unless `/usr/sbin/sysctl -n sysctl.proc_translated` prints `1` (a shell
-under Rosetta 2 on Apple silicon), which selects `darwin-aarch64`, the binary Bun's own
-installer picks there too. Any other system or machine is unsupported (exit 1).
+and that detected target. macOS (`Darwin`): `arm64` -> `darwin-aarch64`. On `x86_64`
+the starter takes the first slot that exists of `darwin-x64`, then `darwin-aarch64`
+(from 0.3.3, card `k71`; a mismatching one fails closed, as on Linux); only when neither
+exists does it ask `/usr/sbin/sysctl -n sysctl.proc_translated`: `1` (a shell under
+Rosetta 2 on Apple silicon) selects `darwin-aarch64`, the binary Bun's own installer picks
+there too, anything else `darwin-x64`. Up to 0.3.2 that `sysctl` ran on every call. Any
+other system or machine is unsupported (exit 1). (No `sysctl` call with either slot ready,
+the call without one: executed on Linux with a faked `Darwin x86_64` `uname` and a
+counting `/usr/sbin/sysctl`, `bootstrap/test/darwin-sysctl.test.ts`, dash 0.5.12,
+2026-12-09; on macOS: not checked.)
+
+**Limit: slot first on an x86_64 macOS.** As on Linux, the fast path decides by the slots,
+not the machine. `darwin-x64` comes first because it runs on both Macs: a shell under
+Rosetta 2 that finds a `darwin-x64` slot (a home migrated from an Intel Mac, or shared
+with one) runs that Bun translated, slower than the native one, and does not install
+`darwin-aarch64` (that Bun 1.4.5's `darwin-x64` build runs under Rosetta 2 follows from
+its being the baseline binary, above under "macOS"; not checked). The order does not cover
+an Intel Mac whose `GETTY_HOME` is shared with an Apple-silicon Mac (a network or synced
+home) and holds only a `darwin-aarch64` slot: it takes that slot, and `run`, `run-ready`
+and `ensure` see it as ready, so every `run` fails when the shell cannot `exec` the arm64
+Bun ("Bad CPU type in executable"): the shell's own line and its exit code (126 under
+bash, macOS's `/bin/sh`), no `getty-bun: ` line (not checked; no Intel Mac here). Removing
+that slot once repairs it: the Intel Mac then installs `darwin-x64`, which comes first from
+then on, and the Apple-silicon Mac (`uname -m` `arm64`, no slot order) reinstalls its own.
+A separate `GETTY_HOME` per Mac avoids it. A guard would need the CPU, which the fast path
+reads only through `sysctl`, the fork this order saves.
+
+**Illegal instruction at install.** A CPU can report `avx2` and still not run the AVX2
+build (a hypervisor or a masked CPU). When the staging probe of `linux-x64`
+(`bun --config=/dev/null --no-env-file --version`) exits 132, 128 plus SIGILL, the
+install publishes nothing, removes its staging directory and `.installing`, and closes
+the `linux-x64` lock; it then installs `linux-x64-baseline` under that target's own lock
+(`.locks/<version>/linux-x64-baseline/`, never both locks at once), with its own
+`.downloads/<version>/linux-x64-baseline/` and its own receipt, and `run` starts that
+Bun. No line on stderr, as `getty-bun.ps1` on `STATUS_ILLEGAL_INSTRUCTION` ("Windows
+starter"). The call's one time limit (lock wait + 270 s, below), set once at its start,
+bounds both downloads: the baseline's gets what is left. It does not bound the lock waits:
+the baseline's lock wait is again the full `GETTY_BUN_LOCK_WAIT`, so a call whose
+baseline lock is held can wait twice, and when it gets that lock with less than 30 s of
+the limit left, the baseline's download does not start (the "not started" line, below;
+exit 1). (Source-checked: `install` in `getty-bun.sh` calls `set_install_end` once,
+`take_lock` waits `$lock_wait`, 2026-12-08.) The `linux-x64` archive was moved into staging
+after its checksum and goes with it, so `.downloads` keeps no `.part` of it. A ready
+baseline slot ends the retry before its lock; the next call finds it on the fast path
+(slot order above). Any other probe failure, and a baseline probe that exits 132, fails
+as before ("does not run", nothing published). dash and BusyBox `sh` report a child
+killed by a signal on the shell's own stderr (`Illegal instruction`), so the probe's
+assignment carries a `2>/dev/null` of its own. A second process that waited on the
+`linux-x64` lock downloads and probes `linux-x64` once more before it reaches the
+baseline lock, where the ready slot ends its wait. The distribution's unzip, when no
+extractor is on `PATH`, lives in the install's staging directory, so every one of these
+installs fetches it again: apt or dnf can run twice in one call, and once more in such a
+waiter. (Both: source-checked, `install_locked` in `getty-bun.sh`, 2026-12-08; not
+executed.) Only the install path falls back; a
+`linux-x64` slot already published is taken by the fast path ("Limit: slot first",
+below). (The fallback, the silent stderr, no `linux-x64` slot or receipt, empty staging,
+the fast path afterwards, and exits 1 and 139 failing without a baseline request:
+executed, `bootstrap/test/sigill-fallback.test.ts`, a fixture `bun` that exits 132,
+under dash 0.5.12, 2026-12-08. A probe that dies by the signal itself (`kill -ILL $$`):
+executed once, a local copy of that test, dash 0.5.12, not in the suite; the shells'
+message: dash 0.5.12, bash 5.2.37 and BusyBox 1.37.0. A real CPU that reports AVX2 and
+lacks it: not checked.)
 
 **Limit: slot first on a CPU without AVX2.** The fast path never reads the CPU while a
 slot exists, so a `linux-x64` slot is taken on a CPU without AVX2 too: a `GETTY_HOME`
@@ -847,8 +965,8 @@ first) and `zsh` as `sh`, with mawk 1.3.4 and BusyBox `awk`: the scenario rows o
 `"method"` inside the arguments in both key orders, `ping`, an unknown method, garbage
 and end of input; TERM, INT and HUP in the stub ended it within 2 ms (exit 143, 130,
 129 by the signal), during the wait within about 0.2 s. In CI: executed, CI 46055182446
-at `dce4797`, `bootstrap/test/run-mcp.test.ts` on the four POSIX scenario legs: the
-ready, missing-slot, missing-entry, stub and signal rows on linux-x64 and linux-arm64
+(on the pre-rebase `dce4797`, now `f3d83b0` on main), `bootstrap/test/run-mcp.test.ts`
+on the four POSIX scenario legs: the ready, missing-slot, missing-entry, stub and signal rows on linux-x64 and linux-arm64
 with the runner's `awk`, and on `macos-15` and `macos-15-intel` with the runner's `awk`
 (the one-true-awk of macOS: source-checked, the runner-image READMEs list no gawk; no CI
 step records which awk ran); on all four the stub transcript also under bash and zsh as
@@ -934,19 +1052,69 @@ check: the Windows worker's local unit tests on PowerShell 7.7.0 on Linux, which
 in the repository and ran neither on Windows nor under 5.1; such a run is no label of
 its own. *Not checked*: nothing has run it.
 
+**Language mode: FullLanguage only.** Under AppLocker or WDAC script enforcement,
+PowerShell runs a script the policy does not allow in Constrained Language Mode, which
+refuses the .NET calls the starter is made of (method calls on types outside its core
+list, `Add-Type`). So the starter needs FullLanguage. It does not check the mode up
+front, which would cost every hook: the first refused call throws into the starter's
+main `catch`, which reads `$ExecutionContext.SessionState.LanguageMode` before anything
+else and, in any mode but FullLanguage, writes `getty-bun: PowerShell runs <script> in
+<mode> mode; the starter needs FullLanguage (AppLocker or WDAC script enforcement must
+allow this script)` through `Write-Error` and exits 1, for every command: nothing on
+stdout, no Bun, lock, staging or download. On FullLanguage the `catch` is not entered,
+so the check costs nothing. This rests on one assumption: every path from the top
+reaches a refused call before it writes anything or starts Bun. Today the first such
+call is `[Environment]::GetCommandLineArgs()` in `Get-Arguments` (a `-File` start),
+`[Environment]::GetEnvironmentVariable` at the head of `Invoke-GettyBun` (a call from
+another script or session) or `[System.Exception]::new` in `Fail` (a usage error); before
+them run only operations on core types and no inner `catch` that could swallow a refusal
+(source-checked, `getty-bun.ps1:34`, `:931`, `:978`, `:1094`). A change that puts a write,
+a Bun start or such a `catch` ahead of them breaks the assumption;
+`bootstrap/test/constrained-language.test.ts` guards it: `run`, `status` and `ensure`,
+each with a ready slot planted and on an empty `GETTY_HOME`, exit 1 with a `getty-bun:`
+message naming the language mode, no "core types" in it, nothing on stdout, no download
+request and, on the empty one, `GETTY_HOME` left empty. (Executed on the Windows test machine,
+Windows 11 build 26300, Windows PowerShell 5.1.26100.9818, pwsh 7.6.9 and, after a
+system update during the session, 7.6.11, 2026-12-09: that test, in which a FullLanguage
+session switches itself to ConstrainedLanguage and calls the starter through `&`; in the
+review's run all six cases pass under 5.1 and under 7.6.11, and against the starter
+without the check (`57af77b`) all twelve fail: under 5.1 with PowerShell's "Method
+invocation is supported only on core types", under 7.6.11 with an `InvalidOperation`
+block in ANSI colour. The review's probe in the same way, `run`, `run-ready`, `run-mcp`,
+`ensure`, `status`, `exec`, no command and `status` with an extra argument, each with the
+calling session's `$ErrorActionPreference` `Continue` and `Stop`, under 5.1 and 7: all
+32 exit 1 with nothing on stdout and leave `GETTY_HOME` empty.
+A fast-path `run` under 5.1 against the starter without the check, interleaved: medians
+from 18 ms faster to 61 ms slower over six rounds of 21 to 25 calls of about 1.1 s each:
+noise, as the round that also timed this starter with only the check removed shows (that
+copy was 28 ms slower than the one with it). A real
+AppLocker or WDAC host, where the session starts constrained and the `-File` script runs
+so: not checked.)
+
+**Limit: the message's shape under Constrained Language Mode.** `Write-Error` is the
+only way to stderr left there: `[Console]::Error` and `$Host.UI` are refused method
+calls, `Write-Warning` lands on stdout, and `$PSStyle` cannot be set. Windows PowerShell
+5.1 therefore prints its error block: `<script> : getty-bun: ...`, word-wrapped at the
+console width even with stderr redirected, then the `At`, `CategoryInfo` and
+`FullyQualifiedErrorId` lines. PowerShell 7 prints `Write-Error: getty-bun: ...` on one
+line from `-Command`, called from a script file a `Line |` block ending in the message,
+both in ANSI colour even with stderr redirected. (Executed on the Windows test machine as above: the
+starter, with the check in its `catch`, through `& <script>` from `-Command`; a probe with the same check through `&`
+from a `-File` script. A starter that is itself the `-File` script: not checked.)
+
 **Targets.** `windows-x64` when `IsProcessorFeaturePresent` reports AVX2, otherwise
 `windows-x64-baseline`; the check compiles through `Add-Type`, and where that cannot
-load (Constrained Language Mode, no compiler) the answer is `windows-x64-baseline`. An
+load (no compiler; Constrained Language Mode ends the starter earlier, above) the answer
+is `windows-x64-baseline`. An
 x64 Bun whose `--version` probe dies with `STATUS_ILLEGAL_INSTRUCTION` publishes
 nothing; the starter then installs `windows-x64-baseline` under that target's own
 lock. ARM64 fails as an unsupported target. (The `Add-Type` check and the ARM64 failure,
 simulated through `PROCESSOR_ARCHITECTURE`: executed, CI 45572032454; there the check
 chose `windows-x64`, logged as `target windows-x64` by both per-hook cost jobs after a
 fresh `ensure` (jobs 139060757366 and 139060757556). The illegal-instruction fallback:
-source-checked (`getty-bun.ps1:693-710`), a local run with pwsh 7 on Linux and a
-fixture probe that exits with that code, not in CI. A real CPU without AVX2, and
-Constrained Language Mode, which also restricts the .NET calls the rest of the starter
-makes: not checked.)
+source-checked (`getty-bun.ps1:702-719`), a local run with pwsh 7 on Linux and a
+fixture probe that exits with that code, not in CI. A real CPU without AVX2: not
+checked.)
 
 **Fast path.** The starter takes the first slot that exists of `windows-x64`, then
 `windows-x64-baseline`, without detecting the CPU: `ready` runs it, `mismatch` fails
@@ -959,7 +1127,7 @@ tampered receipt or a missing or empty `bun.exe`, and `missing`: executed, CI
 45572032454. The slot order, a mismatching `windows-x64` slot not skipped for a ready
 baseline one, and `status` with neither slot: executed, CI 46035250753, the Windows
 PowerShell 5.1 and pwsh 7 legs, `bootstrap/test/fast-target.test.ts`, with planted slots.
-The own-functions-only rule: source-checked (`getty-bun.ps1:191-226`, `:827-937`), a
+The own-functions-only rule: source-checked (`getty-bun.ps1:192-227`, `:947-1069`), a
 local run with pwsh 7 on Linux, not in CI.)
 
 **Limit: a CPU that loses AVX2.** The fast path does not detect the CPU, so a slot
@@ -981,10 +1149,22 @@ before the entry starts. A failed probe is retried once after about 1 s (antivir
 hold a fresh `bun.exe`), a timed-out one is not; the move of the verified archive into
 staging and the rename into the slot are retried for about 10 s on sharing violations. (The download window against a stalling and a
 trickling local server, the probe kill and the timed-out probe without retry:
-source-checked (`getty-bun.ps1:358-426`, `:512-515`, `:530`), a local run with pwsh 7
+source-checked (`getty-bun.ps1:359-427`, `:513-516`, `:531`), a local run with pwsh 7
 on Linux, not in CI. The error-mode calls run, best effort, in every install of CI
 45572032454; that they took effect and keep a crash dialog away, the probe retry and the
 rename and archive move retries: not checked.)
+
+**Probe after publish: a deliberate difference (k19).** Once the slot is renamed into
+place, `getty-bun.ps1` removes `.installing`, releases the lock, removes its staging
+directory and runs the same `bun.exe --version` probe (the same flags, bounds and one
+retry) on the published `bun.exe`. If that probe does not pass, the call fails with exit
+1 and one `getty-bun: ` line naming the executable and saying that the slot stays as
+published: nothing is removed or repaired, so the next call takes the fast path and the
+failure shows once. The reason is Windows-only: antivirus can hold or quarantine a
+`bun.exe` just renamed into the slot, and the probe reports that once, as a starter line,
+instead of leaving it to the entry's first start. `getty-bun.sh` deliberately has no such
+probe: POSIX has no such hazard to report. (Decided on k19; source-checked,
+`getty-bun.ps1:685-691`; a probe that fails after publish: not checked.)
 
 **Lock and `.installing`.** `.install.lock` is opened with `FileShare.None`; a sharing
 or lock violation means held and is retried every 200 ms until `GETTY_BUN_LOCK_WAIT`
@@ -1020,7 +1200,7 @@ every hook that runs before the install, so the line names the first candidate,
 request and no `GETTY_HOME` afterwards, also while another process holds the install
 lock; a ready slot runs as `run` with the same streams, exit code and arguments; a
 `mismatch` slot, a relative `GETTY_HOME`, ARM64 simulated through
-`PROCESSOR_ARCHITECTURE` and a missing entry fail with exit 1 and one line. The line
+`PROCESSOR_ARCHITECTURE` and no entry argument fail with exit 1 and one line. The line
 names `windows-x64` there because the runner's CPU has AVX2; a CPU without it: not
 checked.)
 
@@ -1100,7 +1280,24 @@ parameter binding before the script sees them in `$args`: pwsh 7 splits `-x:foo`
 starter takes its arguments from the process's own argument vector,
 `[Environment]::GetCommandLineArgs()`, which that binding does not touch: the arguments
 after the first `-File` (or `-f`, `-fi`, `-fil`; with `-`, `--` or `/`) whose next
-argument is a path ending in the running script's file name. Every entry argument that
+argument is a path ending in the running script's file name. It reads the vector only when
+it is itself the process's `-File` script, which it tells by an empty
+`$MyInvocation.Line` and an empty `$MyInvocation.PSCommandPath` (an in-process call shows
+its `&` line, `-Command` its command, and a calling script its path; `PSCommandPath` alone
+is empty under `-Command` too). Otherwise an outer script of the same name, started with
+`-File`, that calls the starter in process would hand it the outer arguments (k70). Both
+are properties: `Get-PSCallStack`, which the check used first, loads a module and cost
++86 to +295 ms per fast-path `run-ready` hook against HEAD `56e2b2f` (medians of 21
+interleaved runs, two measurements, Windows PowerShell 5.1 and pwsh 7), the properties
++5 to +20 ms (worker and Windows reviewer, two runs each). Executed on the Windows test machine (Windows 11 build 26300, Windows PowerShell
+5.1.26100, pwsh 7.6.9), 2026-12-08: true for `-File` direct, through `cmd /c` and nested
+in `-Command`, for the polyglot from `cmd`, PowerShell and Git Bash, and for the Git Bash
+forwarding; false for `-Command &`, dot-sourced, `-EncodedCommand` and an outer `-File`
+script that calls with `&` or dot-sources. A limit, as with the first check: an outer
+`-File` script that runs the starter through `[powershell]::Create().AddCommand(…)`
+looks like a direct start, so if that outer script is itself named `getty-bun.ps1`, the
+starter reads the outer arguments (source-checked and probed on the Windows test machine). Every entry
+argument that
 `-File` accepts (below), `-x`, `-x:foo`, `-x:`, `--`, `--%`, `-File`, `-Command` and the
 empty string included, then reaches the entry unchanged when the starter is started with
 `powershell.exe` or `pwsh` `-File` by a program that builds the command line itself (a
@@ -1117,8 +1314,9 @@ Windows PowerShell 5.1 session; under pwsh 7.3 and later it survives the
 `PSNativeCommandArgumentPassing`, its legacy list and the legacy dropping of empty
 strings; for this starter derived, not checked on Windows.) The vector is the process
 command line split by the C runtime's rules; a caller that quotes by those rules, as Bun, MSYS and the starter itself do, gets its arguments back.
-A starter called any other way (with `&` inside another PowerShell session, or as pwsh's
-positional script without `-File`) falls back to `$args`, with the re-parsing above. In a
+A starter called any other way (with `&` inside another PowerShell session, from a
+`-File` script of any name included, or as pwsh's positional script without `-File`)
+falls back to `$args`, with the re-parsing above. In a
 PowerShell command line (Codex's `commandWindows` in a PowerShell session, the polyglot's
 hook line), `--%` is PowerShell's own stop-parsing token and never reaches the native
 call: write `'--%'` (in a `commandWindows` line: not checked on Windows). In the
@@ -1129,8 +1327,8 @@ passed `-x`, `-x`, `foo`, `--`, `-`, `-File`, `-Command`, `a b`, `-x`, `y` for
 `-x -x:foo -- - --% -File -Command 'a b' -x: y`; this one passes
 `-x`, `-x:foo`, `--`, `-`, `--%`, `-File`, `-Command`, `a b`, `$x`, `-x:`, `y`, `-x:$true`,
 `-args` and the empty string as given, `-f` abbreviated works, and `&` inside `-Command`
-falls back. On Windows: executed, CI 46031834399, Windows PowerShell 5.1 and pwsh 7
-legs: the list `-x`, `-x:foo`, `--`, `--%`, `-File`, `-Command`, `x`, `-Command x`,
+falls back. On Windows: executed, CI 46031834399 and 46035250753, Windows PowerShell 5.1
+and pwsh 7 legs: the list `-x`, `-x:foo`, `--`, `--%`, `-File`, `-Command`, `x`, `-Command x`,
 `-NoProfile`, `-ExecutionPolicy`, `Bypass`, `-Verbose`, `-ErrorAction:Stop`, `-Debug`,
 the empty string, `-x:`, `c"d` and `e\` reached the entry unchanged, as a whole, each
 alone and through the Git Bash forwarding (`bootstrap/test/entry-args.test.ts`); the
@@ -1176,8 +1374,100 @@ above `Get-Arguments` in `getty-bun.ps1`.)
 
 **Limit: no console of its own.** Bun starts with `CreateNoWindow`, so no console
 window opens for a hook. The trade-off: Ctrl+C in the host's console does not reach
-Bun, and Bun survives a kill of `powershell.exe`. Both are to be measured on a real host
-before phase 3a. (Not checked.)
+Bun; to be measured on a real host before phase 3a. (Not checked.)
+
+**Bun ends with the starter (k13).** A host that ends `powershell.exe` by its PID alone
+(`TerminateProcess`, a hook timeout that does not end the tree) used to leave `bun.exe`
+running. `getty-bun.ps1` now puts `bun.exe` into a job object right after starting it:
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and the only handle to the job is PowerShell's own,
+never closed, so when PowerShell ends, however it ends, Windows ends `bun.exe`.
+`JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK` keeps the processes Bun starts out of that job, so
+this job never ends them (documented, `JOBOBJECT_BASIC_LIMIT_INFORMATION`; not executed apart); whether
+such a child outlives the hook depends on what else holds it, below. The kernel32 calls
+need C#, which `Add-Type` compiles on every call, so the class is compiled once per
+profile and CLR into `<GETTY_HOME>\cache\getty-bun\job1-clr<N>.dll` (`N` is the CLR's
+major version: 4 for Windows PowerShell 5.1; pwsh 7.6 builds `job1-clr10.dll`, which 5.1
+cannot load). The `1` in the name changes with the class's source.
+
+- **When it is built.** `run` and `run-ready` only load an existing DLL and never compile:
+  without one, Bun runs exactly as before, at no extra cost. The build runs in `ensure`,
+  also on a ready slot (so a slot an older starter installed gets it at the next
+  `ensure`), and at the end of every install, by `ensure` or by a `run` that installs,
+  after the slot is published, the lock released and the published `bun.exe` probed. A
+  consumer that wires `ensure` into `SessionStart` (the canonical wiring) has the job from
+  that session on; one that wires no `ensure` gets it only through a `run` that installs,
+  and a slot installed by an older starter then never gets it. Each of these then loads
+  the DLL once, built now or earlier (next point).
+- **What it costs, once.** Measured on the Windows test machine (Windows 11 build 26300, Windows PowerShell
+  5.1.26100 and pwsh 7.6.11, Defender real-time protection on, 2026-12-09): the first load
+  of a freshly built DLL took 0.65 to 6.3 s under pwsh 7 (the Windows reviewer's runs: 1.3
+  to 12.3 s) and 79 to 95 ms under 5.1, later loads, in any process, 3 to 26 ms;
+  Defender scanning the new file is suspected (derived, not checked). So `ensure` and the
+  install load the DLL once right after the build (4 to 6 ms when it was already there):
+  the first `run` after them loaded it in 5 to 26 ms (pwsh 7) and 5 to 9 ms (5.1), against
+  0.5 to 5.0 s and 72 to 96 ms without that load (6 rounds each, a fresh DLL per round).
+  `ensure` on a ready slot with the build and that load took 2.5 to 3.1 s under 5.1
+  (`csc.exe`) against 1.8 s without the build, 2.7 to 8.4 s under pwsh 7 against 0.8 to
+  0.9 s (the build alone 0.4 to 1.1 s); the Windows reviewer's first three rounds with
+  a fresh build under pwsh 7 took about 17 to 18 s, 11 s and 11 s, so expect up to about
+  18 s there. Earlier runs on the same machine took 2 to 9 s
+  under 5.1 and up to 11 to 14 s under pwsh 7. On the install path that time comes on top
+  of the install. After a Defender signature update a rescan on the first load may come
+  back, in whichever call loads the DLL first, a `run` unless an `ensure` comes first
+  (not checked).
+- **Temporary file, then rename.** The build writes `job1-clr<N>.dll.<pid>.tmp` and
+  renames it, so a partly written DLL never carries the name; of two concurrent builds one
+  rename wins and the other drops its file. A build that is killed (a host timeout) leaves
+  its `.tmp` and no marker, and the next `ensure` builds again; a build that got its name
+  removes every `job1-clr<N>.dll.*.tmp` in that directory (that name only, that directory
+  only, errors ignored), which can take a concurrent build's file: harmless, that build's
+  rename fails and the DLL is there.
+- **A failed compile is final.** It leaves `job1-clr<N>.dll.failed`, and no later call
+  compiles again until that file is deleted by hand; `status` does not show it. Every
+  call then runs without the job.
+- **Best effort.** When the build, the load or a job call fails, Bun runs as before, with
+  no output and the entry's exit code. A cache directory where nothing can be written (a
+  file named `cache` in `GETTY_HOME`, an ACL) leaves no DLL and no marker: every call runs
+  without the job, and every `ensure` tries the compile again.
+- **Trust.** The DLL is loaded into PowerShell (`UnsafeLoadFrom`) without a check. Whoever
+  can write `<GETTY_HOME>\cache\getty-bun\` can already replace `bun.exe` in a slot of the
+  same `GETTY_HOME` (both belong to the same user), so the DLL adds no new party to trust.
+- Language mode: unchanged, the starter fails earlier under Constrained Language (Windows
+  starter, language mode).
+
+Evidence. Executed on the Windows test machine (Windows 11 build 26300, Windows PowerShell 5.1.26100 and
+pwsh 7.6.11, 2026-12-09, through ssh): `bootstrap/test/job-object.test.ts` on both, green,
+and red with the build turned off in a copy of the starter (`bun.exe` still ran 10 s after
+its PowerShell was ended); its `install()` is an `ensure`, which builds the DLL. The same
+entry sleeping, PowerShell ended by its PID: `bun.exe` gone at once, where before the
+change it still ran after 10 s. A file named `cache` in `GETTY_HOME`, a garbage
+`job1-clr<N>.dll` and a `.failed` marker each gave exit 42, the entry's stdout and an
+empty stderr (earlier round, when `run` still built). A `run` on a ready slot without
+the DLL creates no `cache` directory. Cost per `run`, a trivial entry on a ready slot,
+the starter at `651ce5c` and this one alternating, 40 rounds, medians: without the DLL
+5.1 1900 and 1908 ms (median of the per-round differences +2), pwsh 7 960 and 965 ms
+(+3); with the DLL 5.1 1932 and 1913 ms (-15 per round; a second 30-round run -16),
+pwsh 7 966 and 981 ms (+23); an earlier round measured +19 (5.1) and +17 ms (pwsh 7).
+Scenario 8b under pwsh 7 with the job failed 2 of 44 runs (the starter had not ended 10 s
+after the entry's input), 0 of 12 with the build turned off; in the Windows reviewer's
+later run 4 of 41, each with the first `run` after the build spending 1.3 to 12.3 s in
+`UnsafeLoadFrom` (the first load, above). With that load moved into `ensure`: 42 of 42
+under pwsh 7 (one `bun test -t "scenario 8b"` per run). In CI: not yet.
+
+Detached children. In one run on the Windows test machine (2026-12-09, `bun test` started through ssh
+spawning the starter) an entry that started a child with `node:child_process` `spawn`,
+`detached: true`, and exited left the child running 2 s after the starter, before and
+after the change, and with PowerShell ended by its PID the child kept running while
+`bun.exe` went. In the Windows reviewer's run on the same machine (2026-12-09, through
+ssh) a `spawn(..., {detached: true, stdio: "ignore"})` child, Bun or `PING.EXE`, was gone
+after a normal end of the starter, at `651ce5c` too, likely ended with the ssh session's
+own job; with `bun.exe` run directly, without the starter, it survived. Under a real host
+(Claude Code, Codex, which may put PowerShell into a job of their own): not checked.
+
+Limits: `bun.exe` joins the job a few milliseconds after it started
+(`System.Diagnostics.Process` cannot start it suspended), so a kill inside that window
+leaves it running. Through the Git Bash forwarding Bun is bound to PowerShell, not to the
+shell: see the NUL-stdin limit below.
 
 **Git Bash, MSYS2 and Cygwin.** Under a `uname -s` of `MINGW*`, `MSYS*`, `CYGWIN*` or
 `*_NT-*`, `getty-bun.sh` forwards every call to the `getty-bun.ps1` next to it
@@ -1193,10 +1483,12 @@ by `getty-bun.ps1`. A missing `getty-bun.ps1`, `cygpath` or PowerShell fails wit
 converted `GETTY_HOME` and the unchanged arguments under Git Bash: executed, CI
 45589361806, `[GETTY_HOME in POSIX form]` and `[arguments]` on both legs, jobs
 139119150551 and 139119150607. The failure lines and the empty or relative `GETTY_HOME`
-passed unchanged: a local check outside the suite and not in CI, with a fake `cygpath`
-and PowerShell under dash 0.5.12, bash 5.2.37 and BusyBox 1.37.0 on Linux (k18 moves it
-into the suite); on Git Bash: not checked. The stdin rule of the NUL-stdin limit: the
-same local check, and on Git Bash CI 45597390051, see that limit.)
+passed unchanged: executed in the suite, `bootstrap/test/forwarding.test.ts`, with a fake
+`uname`, `cygpath` and PowerShell under dash 0.5.12 and bash 5.2.37 on Linux, and under
+BusyBox 1.37.0 when `GETTY_BUN_TEST_BUSYBOX` names one (else those rows skip themselves);
+on Git Bash: not checked. The stdin rule of the NUL-stdin limit: the same test file
+(a terminal on stdin, which needs a pty, not checked), and on Git Bash CI 45597390051,
+see that limit.)
 
 **Limit: PowerShell blocked by policy.** Where AppLocker or App Control (WDAC) blocks
 `powershell.exe`, the forwarding's executable check still passes and starting it fails:
@@ -1266,8 +1558,8 @@ forwarding with `MSYS=disable_pcon` and the `bin\bash.exe` variants (shared cons
 terminated no process. A raw `powershell.exe` under MSYS with that stdin still blocks:
 the MSYS behavior itself is unchanged. (Executed, CI 45597390051, commit `f12fa1d`, in
 each of the three Windows test jobs 139146959172, 139146959347 and 139146959363. The
-rule itself: source, `getty-bun.sh` `forward_to_powershell`, and the local check above,
-k18.) A `/dev/null` that bash opens itself (`exec </dev/null` inside `bin\bash.exe`,
+rule itself: source, `getty-bun.sh` `forward_to_powershell`, and
+`bootstrap/test/forwarding.test.ts`, above.) A `/dev/null` that bash opens itself (`exec </dev/null` inside `bin\bash.exe`,
 with `x` on bash's own stdin) is a character device as well (`chr`), so the forwarding
 gives it the empty pipe too; yet a raw `powershell.exe` reading it prints True and reads
 0 bytes without blocking. In these rows only the inherited NUL handle blocks (row c timed
@@ -1278,7 +1570,10 @@ takes the empty pipe: source; the cause inside MSYS: not checked.) On the empty-
 path the shell waits for PowerShell, with its own traps removed: a signal sent to the
 shell's PID ends only the shell, and PowerShell and Bun keep running (local
 check on Linux with a fake PowerShell, which shows it for PowerShell only; on Git Bash:
-not checked; k13). Before the rule, such a hang could leave `bun.exe` behind (executed:
+not checked; k13). This remains a limit: the job object of "Bun ends with the starter"
+binds Bun to PowerShell, which the shell's end does not reach, and `getty-bun.sh` does not
+change it. Whether a kill of the shell's PID on the `exec` path reaches PowerShell: not
+checked. Before the rule, such a hang could leave `bun.exe` behind (executed:
 the runner terminated an orphaned bash, powershell and bun at the end of each of the
 three Windows test jobs of CI 45579886904; k13). A pipe with data through
 `bin\bash.exe` passes (executed, CI 45579886904). For Claude Code the windows-developer
@@ -1340,7 +1635,7 @@ in `hooks.json`:
   (`-Command`, `x`); with Git Bash as the hook shell the same list arrived unchanged
   (executed, CI 46031834399 and 46035250753, `bootstrap/test/polyglot.test.ts`;
   `cmd.exe /d /c` running the `.cmd` itself: checked there for stdin, stdout and exit
-  code only, with no argument list; where PowerShell loses them: not checked). That any
+  code only, with no dash arguments; where PowerShell loses them: not checked). That any
   argument beginning with `-` and containing a blank splits so: derived from `-Command x`,
   the one such argument run. So a polyglot line passes neither `--%` nor such an
   argument; plus the Windows limits of `-File` above (no lone `-`, nothing beginning with
@@ -1442,8 +1737,8 @@ byte for byte with exit 7, the entry's arguments (but `'--%'` and `'-Command x'`
 arguments above; `--name`, `--name=value` and `--name=a:b` among them: executed, CI
 46055182446, the same legs and test), exit 3 without `CLAUDE_PLUGIN_ROOT` and a starter
 failure as exit 1; `cmd.exe /d /c getty-bun.cmd` passed stdin and stdout byte for byte
-with exit 7, with no argument list. Not checked: an argument list given to
-`cmd.exe /d /c` directly, exit 2 through the PowerShell tail, a host that keeps stdin
+with exit 7, with no dash arguments (`run entries/echo.ts 7`). Not checked: dash arguments
+given to `cmd.exe /d /c` directly, exit 2 through the PowerShell tail, a host that keeps stdin
 open through the polyglot, and the cost of the extra PowerShell start on a desktop: a
 windows-developer card.)
 

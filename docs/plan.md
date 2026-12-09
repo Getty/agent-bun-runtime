@@ -170,11 +170,14 @@ getty-bun.ps1 <same commands>         identical behavior and exit codes
   does not match fails closed with a message; it is never overwritten. `bun --version` is
   compared with the pin only during install, before publish, so a binary replaced after
   publish is not detected by the fast path.
-- Open difference from "identical behavior" (card `k19`): `getty-bun.ps1` probes the
-  published `bun.exe` a second time after it has released the lock, and fails with exit 1
-  if that probe does not pass, leaving the slot as published; the next call takes the
-  fast path (source-checked, `bootstrap/getty-bun.ps1:675-681`). `getty-bun.sh` and
-  `bootstrap/README.md` have no such second probe.
+- Deliberate Windows difference from "identical behavior" (card `k19`, decided for
+  0.3.3): `getty-bun.ps1` probes the published `bun.exe` a second time after it has
+  released the lock, and fails with exit 1 if that probe does not pass, leaving the slot
+  as published; the next call takes the fast path (source-checked,
+  `bootstrap/getty-bun.ps1:685-691`). The reason is Windows-only: antivirus can hold or
+  quarantine a freshly published `bun.exe`, and the probe reports that once.
+  `getty-bun.sh` has no such probe and gets none (`bootstrap/README.md`, "Probe after
+  publish").
 - Target on the fast path: from 0.2.0 `getty-bun.sh` on x64 takes the first slot that exists
   of `<os>-x64`, then `<os>-x64-baseline`, and reads `/proc/cpuinfo` only when neither
   exists (before 0.2.0 it detected on every call). `getty-bun.ps1` on x64 does not detect the CPU: it takes the first
@@ -185,7 +188,10 @@ getty-bun.ps1 <same commands>         identical behavior and exit codes
   instruction publishes nothing, and the starter installs `windows-x64-baseline` instead.
   With neither slot present, `status` reports `missing` and the detected target:
   `windows-x64` when AVX2 is reported, else `windows-x64-baseline`, also when the check
-  cannot load (Constrained Language Mode, no compiler). Details: `bootstrap/README.md`,
+  cannot load (no compiler). Under Constrained Language Mode the starter does not run at
+  all: it fails with a `getty-bun:` message naming the language mode, exit 1 (from
+  0.3.3, card `k16`; under Windows PowerShell 5.1 the message comes as PowerShell's error
+  block, not one line, because that mode refuses every other way to stderr). Details: `bootstrap/README.md`,
   "Windows starter".
 
 Interface details fixed at the start of phase 1, so both starters and the scenario suite
@@ -200,7 +206,12 @@ code against one definition (the pin block format itself is defined with the ren
 - **Store.** Slot `<GETTY_HOME>/runtimes/bun/<version>/<target>/` with `bin/bun` (or
   `bin\bun.exe`) and `receipt.json`; lock
   `<GETTY_HOME>/runtimes/bun/.locks/<version>/<target>/.install.lock`; staging
-  `<GETTY_HOME>/runtimes/bun/.staging/<id>/`.
+  `<GETTY_HOME>/runtimes/bun/.staging/<version>/<target>/<id>/` (from 0.3.3, card `k64`:
+  the next holder of the target's lock removes that target's stale entries; before,
+  `.staging/<id>/`, never cleaned). Windows only, from 0.3.3 (card `k13`):
+  `<GETTY_HOME>/cache/getty-bun/job1-clr<N>.dll`, the job-object helper that ends Bun with
+  its PowerShell, built once per CLR by `ensure` and after an install, only loaded by
+  `run` and `run-ready` (`bootstrap/README.md`, "Bun ends with the starter").
 - **`status`.** Keys `pin` (the pinned version), `target`, `slot` (absolute path) and
   `state`, one of `ready`, `missing`, `mismatch`. Exit 0 whenever the object was printed;
   1 when the state cannot be determined (for example an unsupported target).
@@ -500,7 +511,8 @@ about 15 minutes in Claude Code 2.1.332; the MCP start runs in parallel to `Sess
   "GETTY_BUN_MIRROR"]` in the server declaration. The entry itself answers `initialize`
   before doing anything that can fail.
 
-Staging cleanup (review H1) is card `k64`, for 0.3.0.
+Staging cleanup (review H1) is card `k64`, for 0.3.0 (done in 0.3.3: staging per target,
+cleaned under the target's lock).
 
 Not in 0.2.0: the Hermes codec, MCP helpers in the SDK, a Windows MCP launcher and the job
 object (`k13`), `k28`.
