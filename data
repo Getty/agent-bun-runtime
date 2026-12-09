@@ -1,0 +1,17 @@
+---
+class: standard
+completed: 2026-12-09T00:45:55Z
+created: 2026-11-26T21:23:34Z
+id: 38
+priority: low
+started: 2026-12-09T00:45:55Z
+status: done
+tags:
+- ci
+title: 'CI: pin nunjucks'' own dependencies in the template check'
+updated: 2026-12-09T00:45:55Z
+---
+
+Phase 2b review nit: .github/actions/nunjucks installs nunjucks 3.2.4 exactly, but its dependencies float (no lockfile). Commit a small lockfile for the scratch install or verify the tree, so the template render in CI is reproducible.
+
+2026-12-09 00:45 Committed 651ce5c on next-0.3.3 (local, not pushed)
