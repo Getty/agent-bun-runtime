@@ -70,7 +70,7 @@ so `sync` updates it and `check` reports drift, and on a fresh checkout files eq
 render are adopted. Project scope only, skills only; a project without
 `.claude-plugin/plugin.json` is a config error. The skill then also ships to the plugin's
 users as one of its skills. Section 2 copies from `skills/getty-bun-install/bootstrap/`
-instead, and section 4 compares against that path. (Documented by skilletor, README,
+instead, and section 4 compares against that path. (Documented by skilletor, `docs/usage.md`,
 "Shipping a rendered skill in your plugin", and `skills/skilletor/references/sync.md`;
 skilletor ships its own `skills/getty-bun-install/` that way. Not executed by
 agent-bun-runtime.)

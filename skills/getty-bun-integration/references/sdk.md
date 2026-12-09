@@ -2,8 +2,9 @@
 
 `@getty/agent-bun-runtime` 0.3.2 ("from 0.2.x", "from 0.3.0" or "from 0.3.2" marks what came after
 0.1.0): what a plugin's hook entry uses. The full API listing,
-the per-event codec tables and their source references are in the release's `README.md`,
-"The SDK"; the decisions in ADR 0009. This page is the author's path through them.
+the per-event codec tables and their source references are in the release's
+`docs/sdk.md` (up to `v0.3.2`: `README.md`, "The SDK", same section names); the
+decisions in ADR 0009. This page is the author's path through them.
 
 ## Contents
 
@@ -140,7 +141,7 @@ user's `/compact` text and a blank line; on a manual `/compact` the user sees it
 Per-event details, the JSON each codec writes, and the host's semantics (what `allow`
 leaves in force, Codex's `allow` plus `updatedInput`, Claude Code's 10,000-character
 context cap) are in [codex.md](codex.md), [claude-code.md](claude-code.md) and the
-release's README codec tables, which also list the events on which `notify-user` and
+release's `docs/sdk.md` codec tables, which also list the events on which `notify-user` and
 effect lists encode; trust those tables over this one. Malformed effects are
 `HOOK_EFFECT_INVALID`.
 
@@ -227,7 +228,7 @@ const findings = checkRequirements(requirementsOf(config));   // name, status ok
   `optional`). Unknown keys and malformed values are a `ConfigError`, never "nothing
   required". `formatFindings` prints `name<TAB>status<TAB>detail`, the `ack-doctor` format;
   `missing` fails `requirementsMet`, `warn` does not. A finding never holds an environment
-  value. Full shape: the package README, "Configuration".
+  value. Full shape: the release's `docs/sdk.md`, "Configuration".
 - Tests: the kit has `yamlDir()`, `writeYaml(dir, name, text, { eol: "crlf", bom: true })`
   and `withCrlf()`.
 
@@ -282,7 +283,7 @@ runs one shared set of scenarios (process mode on the bundle, in-process mode on
 `options(argv)` with the handler replaced; keep the `MainOptions` apart from the start in
 your entry to get the second). Import it from test files only, never from a hook entry; a
 hook bundle stays free of it. Its inputs are valid for the codecs, not host recordings: record
-real payloads for what your handler reads from them (README, "Testing a hook").
+real payloads for what your handler reads from them (`docs/sdk.md`, "Testing a hook").
 
 **The bundled entry through the starter**, as a process: `sh bootstrap/getty-bun.sh run
 dist/hook.js <host>` with the payload on stdin, checking stdout byte for byte and the exit

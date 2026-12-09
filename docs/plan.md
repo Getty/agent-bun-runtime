@@ -10,10 +10,27 @@ CI runs 45907098883 (pull request) and 45908923306 (`main`), and released as 0.1
 `v0.1.0`, npm). Release 0.2.0 (what skilletor, loadguard and agent-irc need, section
 "Release 0.2.0" below, [ADR 0010](adr/0010-claude-code-on-windows-cmd-polyglot.md) and
 [ADR 0011](adr/0011-release-0.2.0-interface.md)) is released as 0.2.0 (tag `v0.2.0`, on
-npm through `publish.yml`, [release-0.2.0.md](release-0.2.0.md)). Release 0.2.1 (section
-"Release 0.2.1" below, [ADR 0012](adr/0012-release-0.2.1-compaction-and-tool-batch.md))
-lands in `main` through a pull request from `next-0.2.1`
-([release-0.2.1.md](release-0.2.1.md)).
+npm through `publish.yml`, [release-0.2.0.md](release-0.2.0.md)). Release 0.2.1 (the
+Claude Code effects `compaction-instructions` and `tool-batch-result`, section "Release
+0.2.1" below, [ADR 0012](adr/0012-release-0.2.1-compaction-and-tool-batch.md)) is
+released as 0.2.1 (tag `v0.2.1`, on npm, [release-0.2.1.md](release-0.2.1.md)), followed
+by 0.2.2 (`maxInputBytes: Infinity`, tag `v0.2.2`, on npm). Release 0.3.0 (the exports
+`@getty/agent-bun-runtime/testing` and `@getty/agent-bun-runtime/config`,
+[ADR 0013](adr/0013-test-kit-in-the-sdk.md) and
+[ADR 0015](adr/0015-yaml-and-requirements-in-the-runtime.md); the starters keep the
+user's environment for `restoreUserEnv()`,
+[ADR 0014](adr/0014-starter-keeps-the-user-environment.md); `getty-bun.sh` no longer
+needs Info-ZIP `unzip`) is released as 0.3.0 (tag `v0.3.0`, on npm under `latest`),
+after the release candidates 0.3.0-rc.1 and 0.3.0-rc.2 under `next`
+([release-0.3.0-rc.1.md](release-0.3.0-rc.1.md)). Release 0.3.1 (only `getty-bun.sh`
+changes: with no extractor on `PATH` it fetches Info-ZIP `unzip` from the distribution's
+own package into the install's staging directory, signature-checked and needing no root;
+else its one failure line ends with the package command; every install ends by its start
+plus the lock wait plus 270 s, [ADR 0016](adr/0016-distribution-unzip-fallback.md)) is
+released as 0.3.1 (tag `v0.3.1`, on npm under `latest`). Release 0.3.2 (the exports
+`@getty/agent-bun-runtime/upgrade` and `@getty/agent-bun-runtime/upgrade-cli`, the daily
+upgrade of Claude Code, its plugins and skilletor, [upgrade.md](upgrade.md); the starters
+do not change) is released as 0.3.2 (tag `v0.3.2`, on npm under `latest`).
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below
@@ -207,7 +224,7 @@ code against one definition (the pin block format itself is defined with the ren
 ## SDK interface (MVP, phase 2)
 
 Decided in phase 2; the API, the error codes and the entry pattern are in
-[README.md](../README.md), "The SDK". Phase 2b changed parts of it (a third export
+[sdk.md](sdk.md). Phase 2b changed parts of it (a third export
 `./claude-code`, exit 2 with `onFailure: "closed"`, more effects): the section
 "SDK interface for 0.1.0" below wins where they differ.
 
@@ -241,7 +258,7 @@ Decided in phase 2; the API, the error codes and the entry pattern are in
 ## SDK interface for 0.1.0 (phase 2b)
 
 Decided in [ADR 0009](adr/0009-first-release-claude-code-and-consumer-skills.md); the API
-is in [README.md](../README.md), "The SDK".
+is in [sdk.md](sdk.md).
 
 - **Codecs** `@getty/agent-bun-runtime/codex` and `@getty/agent-bun-runtime/claude-code`;
   `HookCodec` is opaque, plugins pick a codec and do not implement one. The host is
@@ -319,8 +336,9 @@ windows-developer board). The facts below are source-checked in openai/codex `3f
   (`codex-rs/core/src/hook_environment_executor.rs:182-200`). claude-mem (`4dc8e48`,
   source-checked) reads one complete JSON object because "Codex can keep stdin open". The
   SDK reads one complete object and does not wait for end of input either way
-  (phase 2, `README.md`); the starter ends once the entry has ended (scenario 8b in
-  `bootstrap/test/scenarios.test.ts`, executed on all four scenario legs, CI 45603412444).
+  (phase 2, [sdk.md](sdk.md), "stdin"); the starter ends once the entry has ended
+  (scenario 8b in `bootstrap/test/scenarios.test.ts`, executed on all four scenario legs,
+  CI 45603412444).
   Measure that a real hook gets end of input on the local path, and what a PowerShell
   pipeline into `powershell.exe` does to non-ASCII bytes on the remote path (derived: it
   re-encodes with `$OutputEncoding`).

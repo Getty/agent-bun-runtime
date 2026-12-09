@@ -6,18 +6,22 @@ description: Use when an agent plugin or tool must run TypeScript on Getty's sha
 # Getty Bun Integration
 
 The Getty integration contract (`gettyBun.contractVersion: 1`) as implemented by
-agent-bun-runtime 0.3.2 (`Getty/agent-bun-runtime`); "from 0.2.0", "from 0.3.0" or "from
-0.3.1" marks what came after 0.1.0. This skill comes from the same
+agent-bun-runtime 0.3.2 (`Getty/agent-bun-runtime`); "from 0.2.0", "from 0.3.0", "from
+0.3.1" or "from 0.3.2" marks what came after 0.1.0. This skill comes from the same
 release tag as the SDK you build against; at that tag, the repository's `docs/plan.md`,
-`docs/adr/`, `README.md` ("The SDK") and `bootstrap/README.md` are the authority and win
-where this skill disagrees. Built and released together:
+`docs/adr/`, the SDK reference and `bootstrap/README.md` are the authority and win
+where this skill disagrees. The SDK reference is `docs/sdk.md` from the release after
+0.3.2 on; up to `v0.3.2` it is the `README.md` section "The SDK", with the same
+subsections. Built and released together:
 
 - the starters `getty-bun.sh` and `getty-bun.ps1` (`bootstrap/`), delivered to plugins
   by the sibling skill `getty-bun-install` (a skilletor template);
 - the SDK `@getty/agent-bun-runtime` on npm: `main()`, effects, and the codecs
   `@getty/agent-bun-runtime/codex` and `@getty/agent-bun-runtime/claude-code`; from 0.3.0
   also `@getty/agent-bun-runtime/config` (YAML and the `requires:` block) and
-  `@getty/agent-bun-runtime/testing` (the test kit).
+  `@getty/agent-bun-runtime/testing` (the test kit); from 0.3.2 also
+  `@getty/agent-bun-runtime/upgrade` and `@getty/agent-bun-runtime/upgrade-cli` (the daily
+  upgrade of Claude Code, its plugins and skilletor).
 
 Running and diagnosing an installed runtime: sibling skill `getty-bun`. No real Codex or
 Claude Code has run the codecs from agent-bun-runtime yet (Codex: phase 3a; Claude Code:

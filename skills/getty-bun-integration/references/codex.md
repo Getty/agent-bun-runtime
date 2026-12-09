@@ -141,7 +141,7 @@ All documented, not executed, except where a row says so ([Hooks](https://learn.
 ## What the codec delivers
 
 Source-checked against `3f65e9f`, with file and line in agent-bun-runtime `src/codex.ts`;
-the release's README, "The Codex codec", has the table with the exact stdout.
+the release's `docs/sdk.md`, "The Codex codec", has the table with the exact stdout.
 
 - Events with rules: `SessionStart`, `SubagentStart`, `UserPromptSubmit`, `PreToolUse`,
   `PostToolUse`. Any other event decodes generically and encodes only `no-decision`.
