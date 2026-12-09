@@ -1031,6 +1031,7 @@ install_locked() {
       if [ "$fetcher" = curl ]; then
         _err=$(cat -- "$stage/download.err" 2>/dev/null)
       else
+        # shellcheck disable=SC2016 # sed code, not shell
         _err=$(sed -n '/[^[:space:]]/h; ${x;p;}' "$stage/download.err" 2>/dev/null)
       fi
     fi
