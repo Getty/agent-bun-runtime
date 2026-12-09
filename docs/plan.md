@@ -168,7 +168,10 @@ getty-bun.ps1 <same commands>         identical behavior and exit codes
   instruction publishes nothing, and the starter installs `windows-x64-baseline` instead.
   With neither slot present, `status` reports `missing` and the detected target:
   `windows-x64` when AVX2 is reported, else `windows-x64-baseline`, also when the check
-  cannot load (Constrained Language Mode, no compiler). Details: `bootstrap/README.md`,
+  cannot load (no compiler). Under Constrained Language Mode the starter does not run at
+  all: it fails with a `getty-bun:` message naming the language mode, exit 1 (from
+  0.3.3, card `k16`; under Windows PowerShell 5.1 the message comes as PowerShell's error
+  block, not one line, because that mode refuses every other way to stderr). Details: `bootstrap/README.md`,
   "Windows starter".
 
 Interface details fixed at the start of phase 1, so both starters and the scenario suite

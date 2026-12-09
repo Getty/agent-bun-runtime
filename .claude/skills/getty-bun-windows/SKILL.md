@@ -25,6 +25,12 @@ missing, measured) and on PowerShell 7. Not in 5.1: `??`, `?.`, the ternary oper
 ASCII: 5.1 reads a file without BOM in the ANSI code page. Start with
 `$ErrorActionPreference = 'Stop'`.
 
+FullLanguage only (k16). Constrained Language Mode refuses the starter's .NET calls; the
+main `catch` checks the mode first and fails through `Write-Error` with a `getty-bun:`
+message (5.1: mid-line in a word-wrapped error block), so FullLanguage pays nothing. Keep every write, Bun start and swallowing `catch` behind the first refused
+call (`[Environment]`, `[System.Exception]`); `bootstrap/test/constrained-language.test.ts`
+guards it. README, Windows starter, language mode.
+
 ## Invocation
 
 ```
@@ -163,8 +169,8 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   `fd93df2`), but it is not an MVP target: fail with a message naming it (executed,
   simulated through `PROCESSOR_ARCHITECTURE`, CI 45572032454).
 - AVX2 via `IsProcessorFeaturePresent(40)` through `Add-Type`, only when no slot exists
-  (install, `status`); if it cannot load (Constrained Language Mode, no compiler), use
-  `x64-baseline`. An x64 probe that dies with `STATUS_ILLEGAL_INSTRUCTION`
+  (install, `status`); if it cannot load (no compiler), use `x64-baseline`. Constrained
+  Language Mode never gets that far (Language level). An x64 probe that dies with `STATUS_ILLEGAL_INSTRUCTION`
   (`-1073741795`) publishes nothing; then install `windows-x64-baseline` under its own
   lock, as Bun's `install.ps1` does. The `Add-Type` check: executed, CI 45572032454
   (it chose `windows-x64`). The fallback: source-checked (`getty-bun.ps1:692-709`), a

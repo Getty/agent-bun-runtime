@@ -552,7 +552,7 @@ first match. So `getty-bun.ps1` removes every case variant of `BUN_OPTIONS`,
 `NODE_COMPILE_CACHE`, `BUN_INTERNAL_WEBVIEW_HOST` and `BUN_RUNTIME_TRANSPILER_CACHE_PATH`,
 the last before it sets it to `0`, which alone would leave the other variants beside it.
 `GETTY_BUN_ORIG_<name>` keeps only the variant Windows returns first for the name; the
-others are not saved (`getty-bun.ps1:858-862`). `getty-bun.sh` needs none of this: POSIX
+others are not saved (`getty-bun.ps1:865-869`). `getty-bun.sh` needs none of this: POSIX
 names are case-sensitive and Bun reads the exact ones. (Executed on the Windows test machine, Windows 11
 build 26300, Windows PowerShell 5.1.26100 and pwsh 7, `bootstrap/test/env-case.test.ts`
 (Windows legs): two and three case variants of `BUN_OPTIONS`, each a `--preload`, and of
@@ -1013,19 +1013,69 @@ check: the Windows worker's local unit tests on PowerShell 7.7.0 on Linux, which
 in the repository and ran neither on Windows nor under 5.1; such a run is no label of
 its own. *Not checked*: nothing has run it.
 
+**Language mode: FullLanguage only.** Under AppLocker or WDAC script enforcement,
+PowerShell runs a script the policy does not allow in Constrained Language Mode, which
+refuses the .NET calls the starter is made of (method calls on types outside its core
+list, `Add-Type`). So the starter needs FullLanguage. It does not check the mode up
+front, which would cost every hook: the first refused call throws into the starter's
+main `catch`, which reads `$ExecutionContext.SessionState.LanguageMode` before anything
+else and, in any mode but FullLanguage, writes `getty-bun: PowerShell runs <script> in
+<mode> mode; the starter needs FullLanguage (AppLocker or WDAC script enforcement must
+allow this script)` through `Write-Error` and exits 1, for every command: nothing on
+stdout, no Bun, lock, staging or download. On FullLanguage the `catch` is not entered,
+so the check costs nothing. This rests on one assumption: every path from the top
+reaches a refused call before it writes anything or starts Bun. Today the first such
+call is `[Environment]::GetCommandLineArgs()` in `Get-Arguments` (a `-File` start),
+`[Environment]::GetEnvironmentVariable` at the head of `Invoke-GettyBun` (a call from
+another script or session) or `[System.Exception]::new` in `Fail` (a usage error); before
+them run only operations on core types and no inner `catch` that could swallow a refusal
+(source-checked, `getty-bun.ps1:34`, `:818`, `:865`, `:977`). A change that puts a write,
+a Bun start or such a `catch` ahead of them breaks the assumption;
+`bootstrap/test/constrained-language.test.ts` guards it: `run`, `status` and `ensure`,
+each with a ready slot planted and on an empty `GETTY_HOME`, exit 1 with a `getty-bun:`
+message naming the language mode, no "core types" in it, nothing on stdout, no download
+request and, on the empty one, `GETTY_HOME` left empty. (Executed on the Windows test machine,
+Windows 11 build 26300, Windows PowerShell 5.1.26100.9818, pwsh 7.6.9 and, after a
+system update during the session, 7.6.11, 2026-12-09: that test, in which a FullLanguage
+session switches itself to ConstrainedLanguage and calls the starter through `&`; in the
+review's run all six cases pass under 5.1 and under 7.6.11, and against the starter
+without the check (`57af77b`) all twelve fail: under 5.1 with PowerShell's "Method
+invocation is supported only on core types", under 7.6.11 with an `InvalidOperation`
+block in ANSI colour. The review's probe in the same way, `run`, `run-ready`, `run-mcp`,
+`ensure`, `status`, `exec`, no command and `status` with an extra argument, each with the
+calling session's `$ErrorActionPreference` `Continue` and `Stop`, under 5.1 and 7: all
+32 exit 1 with nothing on stdout and leave `GETTY_HOME` empty.
+A fast-path `run` under 5.1 against the starter without the check, interleaved: medians
+from 18 ms faster to 61 ms slower over six rounds of 21 to 25 calls of about 1.1 s each:
+noise, as the round that also timed this starter with only the check removed shows (that
+copy was 28 ms slower than the one with it). A real
+AppLocker or WDAC host, where the session starts constrained and the `-File` script runs
+so: not checked.)
+
+**Limit: the message's shape under Constrained Language Mode.** `Write-Error` is the
+only way to stderr left there: `[Console]::Error` and `$Host.UI` are refused method
+calls, `Write-Warning` lands on stdout, and `$PSStyle` cannot be set. Windows PowerShell
+5.1 therefore prints its error block: `<script> : getty-bun: ...`, word-wrapped at the
+console width even with stderr redirected, then the `At`, `CategoryInfo` and
+`FullyQualifiedErrorId` lines. PowerShell 7 prints `Write-Error: getty-bun: ...` on one
+line from `-Command`, called from a script file a `Line |` block ending in the message,
+both in ANSI colour even with stderr redirected. (Executed on the Windows test machine as above: the
+starter, with the check in its `catch`, through `& <script>` from `-Command`; a probe with the same check through `&`
+from a `-File` script. A starter that is itself the `-File` script: not checked.)
+
 **Targets.** `windows-x64` when `IsProcessorFeaturePresent` reports AVX2, otherwise
 `windows-x64-baseline`; the check compiles through `Add-Type`, and where that cannot
-load (Constrained Language Mode, no compiler) the answer is `windows-x64-baseline`. An
+load (no compiler; Constrained Language Mode ends the starter earlier, above) the answer
+is `windows-x64-baseline`. An
 x64 Bun whose `--version` probe dies with `STATUS_ILLEGAL_INSTRUCTION` publishes
 nothing; the starter then installs `windows-x64-baseline` under that target's own
 lock. ARM64 fails as an unsupported target. (The `Add-Type` check and the ARM64 failure,
 simulated through `PROCESSOR_ARCHITECTURE`: executed, CI 45572032454; there the check
 chose `windows-x64`, logged as `target windows-x64` by both per-hook cost jobs after a
 fresh `ensure` (jobs 139060757366 and 139060757556). The illegal-instruction fallback:
-source-checked (`getty-bun.ps1:693-710`), a local run with pwsh 7 on Linux and a
-fixture probe that exits with that code, not in CI. A real CPU without AVX2, and
-Constrained Language Mode, which also restricts the .NET calls the rest of the starter
-makes: not checked.)
+source-checked (`getty-bun.ps1:694-711`), a local run with pwsh 7 on Linux and a
+fixture probe that exits with that code, not in CI. A real CPU without AVX2: not
+checked.)
 
 **Fast path.** The starter takes the first slot that exists of `windows-x64`, then
 `windows-x64-baseline`, without detecting the CPU: `ready` runs it, `mismatch` fails
@@ -1038,7 +1088,7 @@ tampered receipt or a missing or empty `bun.exe`, and `missing`: executed, CI
 45572032454. The slot order, a mismatching `windows-x64` slot not skipped for a ready
 baseline one, and `status` with neither slot: executed, CI 46035250753, the Windows
 PowerShell 5.1 and pwsh 7 legs, `bootstrap/test/fast-target.test.ts`, with planted slots.
-The own-functions-only rule: source-checked (`getty-bun.ps1:191-226`, `:827-937`), a
+The own-functions-only rule: source-checked (`getty-bun.ps1:192-227`, `:834-952`), a
 local run with pwsh 7 on Linux, not in CI.)
 
 **Limit: a CPU that loses AVX2.** The fast path does not detect the CPU, so a slot
@@ -1060,7 +1110,7 @@ before the entry starts. A failed probe is retried once after about 1 s (antivir
 hold a fresh `bun.exe`), a timed-out one is not; the move of the verified archive into
 staging and the rename into the slot are retried for about 10 s on sharing violations. (The download window against a stalling and a
 trickling local server, the probe kill and the timed-out probe without retry:
-source-checked (`getty-bun.ps1:358-426`, `:512-515`, `:530`), a local run with pwsh 7
+source-checked (`getty-bun.ps1:359-427`, `:513-516`, `:531`), a local run with pwsh 7
 on Linux, not in CI. The error-mode calls run, best effort, in every install of CI
 45572032454; that they took effect and keep a crash dialog away, the probe retry and the
 rename and archive move retries: not checked.)

@@ -103,7 +103,8 @@ function Assert-Architecture {
 }
 
 # kernel32 through Add-Type, which compiles: install and status only, never the fast path.
-# False when it cannot load (Constrained Language Mode, no compiler).
+# False when it cannot load (no compiler). Constrained Language Mode never gets here: an
+# earlier .NET call is refused and the main catch ends the starter (k16).
 function Initialize-Kernel32 {
     try {
         if ($null -eq ('GettyBun.Kernel32' -as [type])) {
@@ -958,6 +959,18 @@ try {
     if ($result.Count -ne 1 -or $result[0] -isnot [int]) { Fail ('internal error: ' + $result.Count + ' values instead of one exit code') }
     $exitCode = $result[0]
 } catch {
+    # Constrained Language Mode (AppLocker or WDAC script enforcement) refuses the .NET calls
+    # this starter is made of (k16). Checked here, not up front, so FullLanguage pays nothing:
+    # every path from the top reaches a refused call ([Environment] in Get-Arguments or
+    # Invoke-GettyBun, [System.Exception] in Fail) before anything is written, and no inner
+    # catch is on the way. Get-Cause and Write-Bytes are refused too, so this comes first.
+    # Write-Error is the one way to stderr left there (5.1 adds its error block around the
+    # line); Continue keeps the script's 'Stop' from making it a terminating error.
+    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+        Write-Error -Message ('getty-bun: PowerShell runs ' + $PSCommandPath + ' in ' + $ExecutionContext.SessionState.LanguageMode +
+            ' mode; the starter needs FullLanguage (AppLocker or WDAC script enforcement must allow this script)') -ErrorAction Continue
+        exit 1
+    }
     $cause = Get-Cause $_.Exception
     $message = $cause.Message
     if (-not $cause.Data.Contains('getty-bun')) { $message = 'unexpected error at line ' + $_.InvocationInfo.ScriptLineNumber + ': ' + $message }

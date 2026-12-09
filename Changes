@@ -1,6 +1,10 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.ps1: under Constrained Language Mode (AppLocker or WDAC script
+    enforcement) the starter fails with a getty-bun: message naming the
+    language mode and exit 1, instead of PowerShell's own method-invocation
+    error; FullLanguage is unchanged. Consumers re-render their starter.
   - getty-bun.sh: on an x86_64 macOS the starter takes an existing darwin-x64
     slot first, then darwin-aarch64, and runs sysctl only when neither
     exists, so a ready slot costs no fork. Consumers re-render their starter.
