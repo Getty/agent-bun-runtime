@@ -146,7 +146,10 @@ the release's README, "The Codex codec", has the table with the exact stdout.
 - Events with rules: `SessionStart`, `SubagentStart`, `UserPromptSubmit`, `PreToolUse`,
   `PostToolUse`. Any other event decodes generically and encodes only `no-decision`.
 - `add-context` at `session-start-input`, `subagent-input` (the subagent's thread only),
-  `prompt-input`, `tool-result`; none on `PreToolUse`. Codex spills context above about
+  `prompt-input`, `tool-result` (`PreToolUse` and `PostToolUse`). On `PreToolUse` it
+  tells the model something without deciding, alone or in the same output beside a
+  `deny` or a `tool-input` (executed through the codec on codex-cli 0.153.4, Linux x64:
+  the context reached the model in all three). Codex spills context above about
   2,500 approximate tokens to a file with only a preview in the model context
   (`codex-rs/hooks/src/output_spill.rs:13,65-92`).
 - `PreToolUse`: Codex can **deny**, not allow or ask: `tool-permission` `allow` or `ask`,

@@ -124,7 +124,7 @@ never converts an effect into another.
 | Effect | Shape | Codex | Claude Code |
 |---|---|---|---|
 | `no-decision` | `{ kind }` | every event | every event |
-| `add-context` | `{ kind, text, audience: "model", placement }` | `session-start-input` (`SessionStart`), `subagent-input` (`SubagentStart`), `prompt-input` (`UserPromptSubmit`), `tool-result` (`PostToolUse`); no `tool-batch-result` | the same, without `SubagentStart`, with `tool-result` on `PreToolUse` too (next to the call's result), plus `tool-batch-result` (`PostToolBatch`: once after every tool result of the batch, before the next model request) |
+| `add-context` | `{ kind, text, audience: "model", placement }` | `session-start-input` (`SessionStart`), `subagent-input` (`SubagentStart`), `prompt-input` (`UserPromptSubmit`), `tool-result` (`PreToolUse` and `PostToolUse`, next to the call's result); no `tool-batch-result` | the same, without `SubagentStart`, plus `tool-batch-result` (`PostToolBatch`: once after every tool result of the batch, before the next model request) |
 | `tool-permission` | `{ kind, decision: "allow" \| "deny" \| "ask", reason? }`, reason required for `deny` | `PreToolUse`, `deny` only (reason not blank) | `PreToolUse`, all three |
 | `tool-input` | `{ kind, input }`, a plain JSON object replacing the tool's input; grants nothing | `PreToolUse`; for `Bash` and `apply_patch` exactly `{ "command": <string> }` | `PreToolUse` |
 | `notify-user` | `{ kind, text }`, shown to the user, not the model | `systemMessage`, the five events with rules | `systemMessage`, every event with rules but `PreCompact` (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `CwdChanged`, `PostToolBatch`) |

@@ -1,6 +1,9 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - Codex codec: add-context on PreToolUse is delivered at tool-result, alone
+    or beside deny or tool-input, as additionalContext last in the same
+    hookSpecificOutput; the test kit's Codex rules follow.
   - getty-bun.ps1: under Constrained Language Mode (AppLocker or WDAC script
     enforcement) the starter fails with a getty-bun: message naming the
     language mode and exit 1, instead of PowerShell's own method-invocation

@@ -54,6 +54,9 @@ alone or beside any `tool-permission`: Claude Code places a `PreToolUse`
 so no new placement is needed and the union does not grow. This widens 0009's
 `tool-result` (`PostToolUse`) to `PreToolUse` and `PostToolUse` on Claude Code; an
 `add-context` on `PreToolUse` that was `HOOK_EFFECT_UNSUPPORTED` is now delivered. The
-test kit's rule table follows. Codex keeps it unsupported (card `k85`). Executed on
-Claude Code 2.1.339 in `-p`, Linux x64, through the codec and `main()`: alone, with
-`allow` and with `deny`; with `ask` source-checked only.
+test kit's rule table follows. Executed on Claude Code 2.1.339 in `-p`, Linux x64,
+through the codec and `main()`: alone, with `allow` and with `deny`; with `ask`
+source-checked only. The Codex codec does the same (card `k85`): `additionalContext` in
+the same `hookSpecificOutput` as `deny` or `tool-input`, executed against codex-cli
+0.153.4 (`codex exec`, Linux x64): alone, with `deny` and with `tool-input` the context
+reached the model.
