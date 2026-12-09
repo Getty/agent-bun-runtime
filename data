@@ -1,0 +1,18 @@
+---
+class: standard
+completed: 2026-12-09T00:45:36Z
+created: 2026-12-08T22:02:53Z
+id: 85
+priority: medium
+started: 2026-12-09T00:45:36Z
+status: done
+tags:
+- sdk
+- codex
+title: 'Codex codec: add-context on PreToolUse (Codex half of k84)'
+updated: 2026-12-09T00:45:36Z
+---
+
+Found while doing k84 (2026-12-08, abr run): the Claude Code codec now delivers add-context on PreToolUse at tool-result (additionalContext; executed on Claude Code 2.1.339). The Codex codec rejects add-context on PreToolUse (src/codex.ts:163, :265-293), though src/codex.ts:53 notes that Codex reads PreToolUse additionalContext. Check against real Codex (isolated CODEX_HOME) whether the context reaches the model, then encode it or keep it unsupported with the evidence. Testing kit rule table (src/testing/host.ts) follows.
+
+2026-12-09 00:45 Committed c03cbae on next-0.3.3 (local, not pushed)
