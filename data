@@ -1,0 +1,20 @@
+---
+class: standard
+completed: 2026-12-10T06:17:09Z
+created: 2026-12-09T11:52:31Z
+id: 86
+priority: low
+started: 2026-12-10T05:21:32Z
+status: done
+tags:
+- test
+- windows
+title: 'Tests: Windows rows assume an AVX2 host, Git usr/bin on PATH and a fast machine'
+updated: 2026-12-10T06:17:09Z
+---
+
+Found on a Windows 11 VM without AVX2 (Xeon E3-1235) while reviewing 0.3.3 work; present at HEAD before that work, not caused by it. (1) bootstrap/test/run-ready.test.ts:50-52, two "slot missing" rows: status reports windows-x64-baseline (no AVX2) while the run-ready line names windows-x64 by design; the rows assume an AVX2 host. (2) scenarios.test.ts scenario 11 "stdin empty buffer via usr\bin\bash.exe directly" fails with "getty-bun: uname failed" when Git\usr\bin is not on PATH (it comes from the bash login profile; CI runs under shell: bash, so it passes there); the row could put usr\bin on PATH itself. (3) test/testing/starter.test.ts times out at the 5 s default on a slow host (2 rows under pwsh, 3 under 5.1; the pwsh rows fail at HEAD too). Proposal: make the rows host-independent (expect the detected target, set PATH in the row, raise the per-test timeout for real starter runs).
+
+Rows fixed: run-ready expects windows-x64 on Windows by design; scenario 11 direct usr\bin\bash.exe row puts usr\bin on PATH (test drift, a non-login usr\bin bash lacks it); starter.test.ts real-starter rows 60 s (measured 2-9.4 s on the Windows test machine). Red before, green after on the Windows test machine under powershell and pwsh.
+
+Committed fa31546 on next-0.3.4 (test-only, no Changes entry).
