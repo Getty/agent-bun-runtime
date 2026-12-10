@@ -1,0 +1,23 @@
+---
+claimed_at: 2026-12-10T17:47:21Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T17:47:14Z
+created: 2026-12-10T06:47:34Z
+id: 95
+priority: low
+started: 2026-12-10T15:57:14Z
+status: done
+tags:
+- codex
+- docs
+title: 'codex.md: pin the source of ''Exit codes in Codex'', and answer the plan''s
+  open ''Codex re-trust on updates'''
+updated: 2026-12-10T17:47:21Z
+---
+
+From the k91 reviews (2026-12-10). skills/getty-bun-integration/references/codex.md 'Exit codes in Codex' (~168-198) cites codex-rs line ranges without a commit; at rust-v0.175.0 (e238de1) hooks/src/engine/mod.rs:216-226 is hook-source attribution and the failure policy is at :245-255. Pin a tag and refresh the ranges. docs/plan.md (~544-546) still lists 'Codex re-trust on updates' as open; the answer is now per version (definition only up to 0.163.x; definition plus plugin contents from 0.164.0), see codex.md 'Review trust and activation' (29ff876).
+
+Reviewed PASS (getty-bun-reviewer, round 3 plus the dating delta in the k93/k98 review): bun test ./test/ 1283/75/0, typecheck 0, git diff --check clean. Ready for the release manager's commit (docs group).
+
+2026-12-10 17:47 Committed as 144ee06 on next-0.3.4b (local, not pushed).
