@@ -38,7 +38,7 @@ windows-developer hub); this machine has no PowerShell.
 
 No Bun, no `pwsh`, no `shellcheck` installed (2026-11-25). The harness Bun is
 `.dev/harness/bun` (a link to the main checkout's harness; the `linux-x64-baseline` build, checked against
-`bootstrap/versions.json`; agent-lab does have AVX2, and in Bun 1.4.5 the x64 and
+`bootstrap/versions.json`; this host does have AVX2, and in Bun 1.4.5 the x64 and
 x64-baseline binaries are byte-identical); if it is missing, fetch the pinned archive into a fresh
 directory under `.dev/`, check its SHA256 against the table and extract `bun` there.
 `.dev/` is gitignored. CI on GitHub Actions is the gate for Windows, arm64 and

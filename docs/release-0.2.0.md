@@ -101,7 +101,7 @@ before. What changes on a bump, and what to adopt:
    declares platforms.
 3. **Starter behavior that changes without a line of consumer code:**
    - x64 hosts take an existing x64 slot without reading the CPU (starter cost on Linux
-     about 4 ms over Bun instead of about 28 ms on agent-lab);
+     about 4 ms over Bun instead of about 28 ms on the development host);
    - `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0` reaches the entry and its children (k46): a
      non-bundled `.ts` entry no longer writes `.pile` files into the user's cache;
      bundled entries were never cached. Child processes must keep the variable
@@ -157,7 +157,7 @@ before. What changes on a bump, and what to adopt:
      `run-ready` on `PreToolUse` and `UserPromptSubmit` with 5 s (L2); `platforms:
      ["linux"]` instead of the `uname` guard (L4); the watcher as a detached child
      (`dependencies-and-execution.md`). The latency gate (L3) is measured by the hub on
-     reuben after the bump.
+     the test host after the bump.
    - **agent-irc:** bump; the server line through `run-mcp` (not `run`) with a
      `SessionStart` `ensure` hook, timeout 600 (G2, G3, K9); the server answers
      `initialize` first and follows the lifetime rules of `contract.md` (EOF, EPIPE, the

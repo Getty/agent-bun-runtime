@@ -398,7 +398,7 @@ unworkable reports back instead of changing it.
    without a byte-wise `read` loop over `/proc/cpuinfo`. `status` with neither slot
    reports `missing` and the detected target. Goal: the starter's own cost back near the
    5–6 ms of [hook-cost.md](hook-cost.md) on Linux (loadguard measured 26 ms of 39 ms in
-   `has_avx2` on agent-lab).
+   `has_avx2` on the development host).
 2. *Transpiler cache* (`k46`). Both starters export `BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`
    to Bun (the staging probe included) instead of unsetting it. Evidence: skilletor
    part A §2.4 (Bun writes `@t@/*.pile` into the user's cache for a non-bundled entry;
