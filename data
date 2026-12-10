@@ -1,0 +1,25 @@
+---
+claimed_at: 2026-12-10T17:47:07Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T17:47:01Z
+created: 2026-12-10T06:47:27Z
+id: 94
+priority: low
+started: 2026-12-10T15:57:22Z
+status: done
+tags:
+- codex
+- docs
+title: 'Codex content hash: measure the per-hook cost of a plugin root, and the symlink
+  reason in paths-platforms'
+updated: 2026-12-10T17:47:07Z
+---
+
+From the k91 reviews (2026-12-10). From Codex 0.164.0 the hook trust check hashes every file under the plugin root before every hook run, inside the hook's timeout (codex-rs/hooks/src/engine/command_runner.rs:230-248 at rust-v0.175.0; plugin_fingerprint.rs). Not measured: the cost on a hot PreToolUse hook for a typical consumer root (loadguard's tracked files are about 3 MB in 166 files). Decide whether the integration skill sets a size budget for the plugin root. Also: skills/getty-bun-integration/references/paths-platforms.md:89 bans checked-in symlinks for a Windows reason only; add the Codex reason (installation drops symlinks, core-plugins/src/store.rs:736-760; a symlink in the installed root makes the hook vanish from /hooks).
+
+2026-12-10 16:17 Measured in the k96 probe (codex-cli 0.175.0, Linux x86_64, 2026-12-10): one UserPromptSubmit hook running 'true', one app-server thread, 21 turns, durationMs from hook/completed, which includes the trust hash (command_runner.rs:218-248 at rust-v0.175.0). Median: tiny root (2 files) 8-10 ms over three runs; a getty-bun-shaped root (6 files, 144 KB: starters plus bundle) 12 ms; about 3 MB in 172 files 77-81 ms over two runs (range 53-121 ms). About 70 ms extra per hook run at a loadguard-sized root, about 3 ms for a lean one.
+
+Reviewed PASS (getty-bun-reviewer, round 3 plus the dating delta in the k93/k98 review): bun test ./test/ 1283/75/0, typecheck 0, git diff --check clean. Ready for the release manager's commit (docs group).
+
+2026-12-10 17:47 Committed as 144ee06 on next-0.3.4b (local, not pushed).
