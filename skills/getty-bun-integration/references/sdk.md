@@ -1,6 +1,6 @@
 # The SDK for plugin authors
 
-`@getty/agent-bun-runtime` 0.3.2 ("from 0.2.x", "from 0.3.0" or "from 0.3.2" marks what came after
+`@getty/agent-bun-runtime` 0.3.3 ("from 0.2.x", "from 0.3.0", "from 0.3.2" or "from 0.3.3" marks what came after
 0.1.0): what a plugin's hook entry uses. The full API listing,
 the per-event codec tables and their source references are in the release's
 `docs/sdk.md` (up to `v0.3.2`: `README.md`, "The SDK", same section names); the
@@ -125,7 +125,7 @@ never converts an effect into another.
 | Effect | Shape | Codex | Claude Code |
 |---|---|---|---|
 | `no-decision` | `{ kind }` | every event | every event |
-| `add-context` | `{ kind, text, audience: "model", placement }` | `session-start-input` (`SessionStart`), `subagent-input` (`SubagentStart`), `prompt-input` (`UserPromptSubmit`), `tool-result` (`PreToolUse` and `PostToolUse`, next to the call's result); no `tool-batch-result` | the same, without `SubagentStart`, plus `tool-batch-result` (`PostToolBatch`: once after every tool result of the batch, before the next model request) |
+| `add-context` | `{ kind, text, audience: "model", placement }` | `session-start-input` (`SessionStart`), `subagent-input` (`SubagentStart`), `prompt-input` (`UserPromptSubmit`), `tool-result` (`PreToolUse` from 0.3.3, and `PostToolUse`, next to the call's result); no `tool-batch-result` | the same, without `SubagentStart` (`PreToolUse` from 0.3.3), plus `tool-batch-result` (`PostToolBatch`: once after every tool result of the batch, before the next model request) |
 | `tool-permission` | `{ kind, decision: "allow" \| "deny" \| "ask", reason? }`, reason required for `deny` | `PreToolUse`, `deny` only (reason not blank) | `PreToolUse`, all three |
 | `tool-input` | `{ kind, input }`, a plain JSON object replacing the tool's input; grants nothing | `PreToolUse`; for `Bash` and `apply_patch` exactly `{ "command": <string> }` | `PreToolUse` |
 | `notify-user` | `{ kind, text }`, shown to the user, not the model | `systemMessage`, the five events with rules | `systemMessage`, every event with rules but `PreCompact` (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `CwdChanged`, `PostToolBatch`) |
@@ -192,7 +192,7 @@ the host can read a truncated object or text after a successful exit (source-che
 
 | Name | Where | Means |
 |---|---|---|
-| `@getty/agent-bun-runtime` version | the consumer's dependencies | The SDK; matches the `ref` of the skill source (`0.3.2` and `v0.3.2`) |
+| `@getty/agent-bun-runtime` version | the consumer's dependencies | The SDK; matches the `ref` of the skill source (`0.3.3` and `v0.3.3`) |
 | `gettyBun.bunVersion` | the consumer's `package.json` | The exact Bun; equals the starters' pin block and `vars.bun_version` |
 | `gettyBun.contractVersion` | the consumer's `package.json` | Version of this integration contract: `1` |
 | `envelopeVersion` | `HookInvocation` at run time | Version of the invocation's shape: `1` |
