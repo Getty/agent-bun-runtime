@@ -1,0 +1,19 @@
+---
+class: standard
+completed: 2026-12-10T05:15:24Z
+created: 2026-12-09T14:08:47Z
+id: 91
+priority: low
+started: 2026-12-10T03:33:32Z
+status: done
+tags:
+- docs
+- codex
+title: 'references/codex.md: hook trust survives a same-version reinstall; trust can
+  be granted non-interactively'
+updated: 2026-12-10T05:15:24Z
+---
+
+From the 0.3.3 integration test with codex-cli 0.153.4 (isolated CODEX_HOME, 2026-12-09). (1) loadguard installed from main, trusted and run, then the candidate installed over it at the same plugin version 0.11.0: starter and dist/hook.js in the plugin cache were new, hooks/list still showed all hooks trusted and they ran. skills/getty-bun-integration/references/codex.md says an update that changes a bundled script needs a new review; at least for an unchanged version this is not what Codex does (a version bump, with another cache path, not checked). (2) Trust can be granted without --dangerously-bypass-hook-trust: codex app-server hooks/list gives currentHash, config/batchWrite sets hooks.state.<key>.trusted_hash (the entry /hooks writes). Check both claims against the Codex source/docs, then correct the reference.
+
+2026-12-10 05:14 Committed 29ff876 on next-0.3.4 (docs only, reviewer PASS). Evidence: source-checked rust-v0.153.4 / 0.164.0 / 0.173.0 / 0.175.0; executed codex-cli 0.153.4 and 0.175.0 on Linux x64, 2026-12-10.
