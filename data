@@ -1,0 +1,19 @@
+---
+class: standard
+completed: 2026-12-08T23:12:35Z
+created: 2026-11-27T18:08:58Z
+id: 70
+priority: low
+started: 2026-12-08T23:12:35Z
+status: done
+tags:
+- bootstrap
+- windows
+title: 'Windows starter: Get-Arguments edge cases (outer script of the same name,
+  .NET 5.1 argv split)'
+updated: 2026-12-10T07:08:42Z
+---
+
+Hub review 0.2.0 H11 (getty-bun.ps1:809-824). Not checked.
+
+2026-12-08 23:12 Committed 57af77b on next-0.3.3 (local, not pushed); review PASS (the Windows test machine, PowerShell 5.1/7)
