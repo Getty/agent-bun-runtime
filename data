@@ -1,0 +1,29 @@
+---
+claimed_at: 2026-12-10T17:47:36Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T17:47:28Z
+created: 2026-12-10T06:47:42Z
+id: 96
+priority: medium
+started: 2026-12-10T15:56:58Z
+status: done
+tags:
+- codex
+- test
+title: Probe a current Codex (0.175.x) with a starter and the codec; the dev host
+  runs codex-cli 0.153.4
+updated: 2026-12-10T17:47:36Z
+---
+
+From the k91 review (2026-12-10). The development host runs codex-cli 0.153.4 (2026-09-04); the current release is 0.175.0 (2026-12-08). Trust handling changed at 0.164.0 and onFailure arrived at 0.173.0, so phase 3a evidence gathered on 0.153.4 may not carry over. k91 ran 0.175.0 from a temporary npm prefix against a mock Responses server with a plain sh hook only, not a getty-bun starter or a codec. Run the codec conformance/probe against 0.175.x the same way (isolated HOME, CODEX_HOME, GETTY_HOME) and record what differs.
+
+2026-12-10 16:17 Probe record (getty-bun-codex-worker, 2026-12-10): codex-cli 0.175.0 (newest stable 0.175.x) installed into a throwaway npm prefix, compared with the installed 0.153.4; Linux x86_64; isolated HOME, CODEX_HOME, GETTY_HOME, XDG under a prefixed temp dir, all removed; mock Responses server on 127.0.0.1, no credentials copied; Bun 1.4.5 from a local fixture mirror. Scratch plugin from a local marketplace, starters rendered from this checkout's .njk (sh byte-identical to bootstrap/getty-bun.sh), entry a bun build of src/codex.ts; hooks 'sh ${PLUGIN_ROOT}/bootstrap/getty-bun.sh run dist/hook.js probe'; trust via app-server hooks/list + config/batchWrite. Executed on 0.175.0, all accepted, context at the model: SessionStart add-context + systemMessage (warning entry), UserPromptSubmit add-context, PreToolUse deny with reason + add-context (tool did not run), PreToolUse add-context, PostToolUse add-context + notify-user, Stop no-decision. Output structs still deny_unknown_fields (codex-rs/hooks/src/schema.rs at rust-v0.175.0). Real inputs match test/fixtures/codex/input/ key for key and in order, same on 0.153.4. PreToolUse and PostToolUse context both land between function_call and function_call_output on both versions. Trust: a changed starter, a rebuilt entry or a changed hooks.json makes the hooks 'modified' ('plugin contents changed; hook approval required', entry never starts) until re-granted; the Bun install in GETTY_HOME leaves the hash alone; definition hashes equal across both versions. Failure policy (starter exit 1): without onFailure the event continues ('hook exited with code 1'); onFailure block stops UserPromptSubmit, PreToolUse (tool not run) and SessionStart; on Stop it loops without end (335 continuations, each a model request, in 120 s, killed by a timeout; SubagentStop not run); 0.153.4 ignores onFailure. Codex discards the hook's stderr on exit 1: the getty-bun: line never reaches the user. codex exec --json shows no hook events. Not covered: SubagentStart, tool-input/updatedInput, SDK exit 2, the TUI. Fix in the tree: comments only in src/codex.ts (context placement, what was executed); targeted codex tests 243/243, typecheck clean.
+
+2026-12-10 16:41 Supplement to the probe record, from the same probe report (getty-bun-codex-worker, 2026-12-10). The hook command was quoted: sh "${PLUGIN_ROOT}/bootstrap/getty-bun.sh" run dist/hook.js probe. The event table holds for 0.153.4 as well (same outputs accepted, same results), except: 0.153.4 ignores onFailure, and plain codex exec on 0.153.4 printed both a Failed and a Completed line per failed hook. Placement of context in the next model request, both versions: SessionStart as a developer message before the user prompt; UserPromptSubmit right after the user message; PreToolUse and PostToolUse between function_call and function_call_output (PostToolUse after the PreToolUse one). A denied PreToolUse gave the model "Command blocked by PreToolUse hook: <reason>. Command: <command>". Plain codex exec (0.175.0) prints "hook: PreToolUse Blocked" on stderr for a blocked hook and "hook: <Event> Failed" for other failures. Untrusted plugin: none of the five hooks ran, GETTY_HOME stayed empty, the turn answered. --dangerously-bypass-hook-trust ran the modified hooks and logged one error item per hook group naming the flag.
+
+2026-12-10 16:43 Correction to the supplement (from the probe worker): "plain codex exec on 0.153.4 printed both a Failed and a Completed line per failed hook" is wrong. That 0.153.4 home had two plugins at once, k96probe (working hooks) and k96fail (the failing starter): each event printed one Failed line from k96fail and one Completed line from k96probe. Those Completed lines show the k96probe SessionStart, UserPromptSubmit, PreToolUse (add-context only), PostToolUse and Stop hooks completing on 0.153.4. On 0.153.4 only codex exec --json turns ran (no app-server, so no hook statuses or entries): acceptance there rests on every context reaching the next model request and the deny blocking the call; with deny_unknown_fields a rejected output would have dropped its context. The notify-user warning entry was observed on 0.175.0 only.
+
+Reviewed PASS (getty-bun-reviewer, round 3 plus the dating delta in the k93/k98 review): bun test ./test/ 1283/75/0, typecheck 0, git diff --check clean. Ready for the release manager's commit (docs group).
+
+2026-12-10 17:47 Committed as 144ee06 on next-0.3.4b (local, not pushed).
