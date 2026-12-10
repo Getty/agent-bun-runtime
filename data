@@ -1,0 +1,32 @@
+---
+class: standard
+completed: 2026-12-10T06:46:55Z
+created: 2026-12-09T14:08:35Z
+id: 89
+priority: medium
+started: 2026-12-10T06:42:02Z
+status: done
+tags:
+- windows
+- docs
+title: 'Windows docs: where the job object (k13) reaches, and the 0.3.3 integration-test
+  evidence'
+updated: 2026-12-10T06:46:55Z
+---
+
+From the 0.3.3 integration test on the Windows test machine (2026-12-09, 5.1.26100, pwsh 7.6.11, Claude Code 2.1.340, CPU without AVX2). Not a regression; documentation gaps.
+1. k13 ends bun.exe only when the host kills the PowerShell process of the starter (exec form, Codex in-process). Through the cmd side of getty-bun.cmd or Git Bash, a kill of the outer shell PID leaves bun.exe alive, on the candidate and on v0.3.2 alike. Missing from bootstrap/README.md "Bun ends with the starter" and from the Limits of skill getty-bun-windows.
+2. New evidence for README and skill (Targets, k13): a CPU without AVX2 picks windows-x64-baseline (IsProcessorFeaturePresent(40) false), run; detached children (node:child_process detached+unref, Bun.spawn detached) survive the normal hook end under real Claude Code 2.1.340 with both starters; Claude Code 2.1.340 ends the whole hook tree on a hook timeout (bun.exe dies with both starters); the job DLL build in ensure took 1.4 s (5.1) and 2.8 s (pwsh) today; Claude Code 2.1.340 runs shell-form hooks through Git Bash on that machine (bash > sh > powershell > bun).
+3. By design but confusing: on a CPU without AVX2, the run-ready "not installed yet" line names the windows-x64 path while ensure installs windows-x64-baseline (comment at the run-ready branch of getty-bun.ps1).
+
+Docs reworked after both reviews (FAIL round 1): claude -p scope, 5.1 vs pwsh per path, run-ready evidence from a repeat on the Windows test machine (2026-12-10), Codex on Windows source-checked, one place in skills/ for the tree-kill and detached-children facts.
+
+Record of the repeat on the Windows test machine, 2026-12-10 (getty-bun-windows-reviewer; starters of this tree = 0.3.3; Windows 10.0.26300, Windows PowerShell 5.1.26100, pwsh 7.6.11, Git for Windows 2.56.0 with msys2-runtime 3.6.10; Xeon E3-1235; isolated GETTY_HOME in a prefixed temp dir; a sleeping entry):
+- IsProcessorFeaturePresent 40 (AVX2) False, 39 (AVX) True, under 5.1 and pwsh.
+- run-ready before any install: exit 0, the line names the ...\1.4.5\windows-x64 slot, GETTY_HOME not created. status then: windows-x64-baseline, missing.
+- ensure: 10.9 s, downloaded only the baseline archive, published windows-x64-baseline, built job1-clr4.dll; status then ready.
+- cmd /d /c getty-bun.cmd run entry.js: tree cmd > powershell > bun. Stop-Process -Force (TerminateProcess) of cmd's PID left powershell and bun.exe running; powershell's recorded parent stayed the dead cmd PID. Killing powershell's PID then ended bun.exe within 72 ms.
+- C:\Program Files\Git\bin\bash.exe -c '. "<root>/bootstrap/getty-bun.cmd" run entry.js' with stdin a pipe (the forwarding's exec path): tree bash.exe (bin wrapper) > bash.exe > sh.exe (left by the exec) > powershell > bun. Killing the wrapper's PID left powershell and bun.exe; killing powershell's PID ended bun.exe within 67 ms.
+- Codex on Windows, source-checked at openai/codex 3f65e9f, not executed: session shell, own job with KILL_ON_JOB_CLOSE, whole job terminated on a hook timeout, KILL_ON_JOB_CLOSE cleared after a normal end.
+
+2026-12-10 06:46 Committed as 661d8cc on next-0.3.4 (docs only, not pushed).
