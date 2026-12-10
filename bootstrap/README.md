@@ -59,6 +59,30 @@ below are behavior.
   (k17; `bootstrap/test/wget-reason.test.ts`). file with `getty-bun.ps1`: executed,
   CI 45589361806, scenario jobs Windows PowerShell 5.1 139119150551 and PowerShell 7
   139119150607, and a local run with pwsh 7 on Linux, not in CI.)
+  From an https mirror (the default GitHub one included) both starters follow redirects
+  only to https and refuse any other with one `getty-bun: ` line before the request is
+  made (`download of <url> failed: refused the redirect … which is not https`); the
+  pinned SHA256 guards the bytes either way, the check keeps the download off plain
+  http. From an http or file mirror `getty-bun.sh` leaves redirects to curl and wget as
+  before; `getty-bun.ps1` follows them itself there too (308 included), and a `Location`
+  that is neither http nor https ends with its own `getty-bun: ` line. `getty-bun.sh`
+  gives curl `--proto =https --proto-redir =https`, which curl has from 7.21.0 (curl's
+  `docs/options-in-versions` and the `Added:` lines of `docs/cmdline-opts/proto.md` and
+  `proto-redir.md`; source-checked, curl master, 2026-12-10). The line naming the refused
+  target comes from curl's `%{url_effective}` (executed with curl 8.14.1); a curl that
+  does not report the refused URL there gives the generic `failed (curl exit 1): …` line,
+  still exit 1 (source-checked, `getty-bun.sh` `fetch`; not executed). wget has no such
+  switch outside recursive mode (`--https-only` is read only in `src/recur.c`,
+  source-checked; GNU Wget 1.25.0 with it followed https to http, executed), so the
+  starter runs wget once per hop with `--max-redirect=0 -S` and follows a `Location`
+  itself, at most 50 hops. `getty-bun.ps1` follows redirects itself (at most 50, http and
+  https only), since .NET Framework under Windows PowerShell 5.1 follows https to http
+  (source-checked, referencesource `ec9fa9a`,
+  `System/net/System/Net/HttpWebRequest.cs:5716-5800`) (k93). (`getty-bun.sh` with curl
+  8.14.1 and wget 1.25.0: executed, `bootstrap/test/redirect-https.test.ts`, on Linux with
+  a local https fixture server: no request reached the http listener. `getty-bun.ps1`:
+  executed only under pwsh 7.7.1 on Linux against local servers; on Windows not until
+  the Windows legs run `bootstrap/test/redirect-https.test.ts`.)
 - `sha256`: the archive's SHA256, 64 lowercase hex digits, copied from the signature-
   verified `SHASUMS256.txt` (below). The starter checks it before unpacking; it never
   reads a checksum from a file next to the archive.

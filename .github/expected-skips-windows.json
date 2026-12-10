@@ -53,6 +53,7 @@
     "bootstrap/test/env-case.test.ts",
     "bootstrap/test/outer-script-args.test.ts",
     "bootstrap/test/staging-cleanup.test.ts",
-    "bootstrap/test/job-object.test.ts"
+    "bootstrap/test/job-object.test.ts",
+    "bootstrap/test/redirect-https.test.ts"
   ]
 }

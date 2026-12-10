@@ -1,0 +1,30 @@
+name: windows-tls-cert
+description: >-
+  Windows only. Makes a self-signed certificate for 127.0.0.1 (the https fixture server of
+  bootstrap/test/redirect-https.test.ts), trusts it in the machine's Root store (the store
+  Windows PowerShell 5.1 and pwsh 7 both read; the runner is an administrator) and exports
+  GETTY_BUN_TEST_TLS_CERT and GETTY_BUN_TEST_TLS_KEY. Runs after checkout; needs Git for
+  Windows (its openssl) and no Bun.
+
+runs:
+  using: composite
+  steps:
+    - name: Make the test certificate and trust it in the Windows Root store
+      # One pwsh step, not Git Bash: bash would rewrite the leading-slash -subj argument and
+      # the paths for a native openssl.exe (MSYS path conversion). pwsh passes every argument
+      # as written and gets $env:RUNNER_TEMP as the Windows path it is. pwsh 7 writes
+      # GITHUB_ENV as UTF-8 without a BOM (Windows PowerShell 5.1 would add one).
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $dir = Join-Path $env:RUNNER_TEMP 'getty-bun-tls'
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $cert = Join-Path $dir 'cert.pem'
+        $key = Join-Path $dir 'key.pem'
+        & 'C:\Program Files\Git\usr\bin\openssl.exe' req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes `
+          -keyout $key -out $cert -days 2 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1'
+        if ($LASTEXITCODE -ne 0) { throw "openssl exited with $LASTEXITCODE" }
+        $imported = Import-Certificate -FilePath $cert -CertStoreLocation Cert:\LocalMachine\Root
+        "trusted $($imported.Subject) $($imported.Thumbprint) in LocalMachine\Root"
+        Add-Content -Path $env:GITHUB_ENV -Encoding utf8 -Value "GETTY_BUN_TEST_TLS_CERT=$cert"
+        Add-Content -Path $env:GITHUB_ENV -Encoding utf8 -Value "GETTY_BUN_TEST_TLS_KEY=$key"

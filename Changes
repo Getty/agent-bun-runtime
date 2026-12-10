@@ -1,6 +1,14 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - Both starters follow a redirect from an https mirror (the default GitHub
+    one included) only to https and refuse any other target with one
+    "getty-bun: " line before requesting it, so the download stays off plain
+    http. getty-bun.sh gives curl --proto =https --proto-redir =https and,
+    with wget, follows each hop itself, at most 50. getty-bun.ps1 follows
+    redirects itself, at most 50, http and https only, 308 included; Windows
+    PowerShell 5.1 followed https to http. The pinned SHA256 guarded the
+    bytes already. Consumers re-render their starters.
   - getty-bun.sh: when Git's usr/bin is missing from PATH under Git Bash
     (usr\bin\bash.exe started without a login shell), the line says "uname
     not found on PATH" and to start bin\bash.exe or bash -l, instead of only
