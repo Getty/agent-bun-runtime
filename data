@@ -1,0 +1,22 @@
+---
+claimed_at: 2026-12-10T03:15:51Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T03:00:05Z
+created: 2026-12-09T14:08:53Z
+id: 92
+priority: medium
+started: 2026-12-10T02:48:10Z
+status: done
+tags:
+- release
+- docs
+title: 'Release 0.3.3: stamp the version references in skills/getty-bun-install/SKILL.md'
+updated: 2026-12-10T03:15:51Z
+---
+
+Found in the 0.3.3 integration test: skills/getty-bun-install/SKILL.md:33 shows "ref": "v0.3.2" and :251 says "Not on Windows in 0.3.2"; skilletor renders this text into consumers (it showed up in the rendered skilletor skill). Move both to 0.3.3 with the stamp; check the other skills under skills/ for the same version strings.
+
+Stamped in c557434 on branch release-0.3.3 (not pushed). Checks green: typecheck, SDK 1283 pass, bootstrap sh 367 pass, gate 47 pass, render-pin/template --check, pack dry-run.
+
+Review fix: commit amended to 5001135 (add-context in both codecs, no Codex-unchanged line, from 0.3.3 marker on the sdk.md row). Still unpushed.
