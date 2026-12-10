@@ -8,6 +8,9 @@ Revision history for agent-bun-runtime
     with its one line "getty-bun: stopped by a signal before Bun started";
     the line went to /dev/null under dash and BusyBox sh, and under bash
     for an INT. Exit 1 and the cleanup are unchanged.
+  - The bootstrap README, the locking reference and the getty-bun skill say
+    when a stage of an aborted install stays and that it is safe to delete
+    by hand.
 
 0.3.3     2026-12-10 02:48:40Z
   - Release 0.3.3, npm tag latest. The starters fix several install and

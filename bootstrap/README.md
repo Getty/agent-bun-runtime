@@ -462,7 +462,8 @@ runs, since the watchdog beside that job (below, "Download") stops the job, wait
 it, or a power loss leaves both behind, the stale staging directory with the distribution
 fallback's package, lists or dnf metadata in it when one ran (`unzip/`: 23 MB 4 s into
 apt's private update, 125 MB 22 s into dnf on `almalinux:8`; below, "Without an extractor
-or fetcher"), until the next install of the same version and target removes it.
+or fetcher"), until the next install of the same version and target by a 0.3.3 or later
+starter removes it.
 
 ### Staging per target (from 0.3.3, k64)
 
@@ -494,7 +495,8 @@ filesystem. Both starters, the same rules:
   goes with a later holder, and the install goes on; only creating the own `<id>/` can
   fail the install, as before.
 - **Not on the fast path.** A ready slot, `run-ready` and `run-mcp` read no staging
-  directory and delete nothing; a leftover stays until the next install of its target.
+  directory and delete nothing; a leftover stays until the next install of its target by
+  a 0.3.3 or later starter.
 - **The directories stay.** `.staging/<version>/<target>/` stays, empty, after an install,
   like the lock and download directories; only the `<id>/` entries come and go. (Removing
   the empty `<version>/` would race with another target's `mkdir` of its own directory
@@ -505,6 +507,19 @@ filesystem. Both starters, the same rules:
   under the lock of any version and target, and the entry does not say which. They are safe to delete by hand while no install runs; a published slot never
   refers to one, and with the install's time limit (below, "Download") one older than the
   lock wait plus 330 s belongs to no running install.
+- **Stages no later install removes.** A stage `.staging/<version>/<target>/<id>/` of an
+  aborted install goes only with the next install of that version and target by a 0.3.3
+  or later starter. Without one it stays, for example: when a starter before 0.3.3 on the
+  same `GETTY_HOME` publishes that slot instead (seen on the Windows test machine with a
+  mixed `GETTY_HOME`); when the sibling target's slot is published instead (`-x64` and
+  `-baseline`, or `darwin-x64` and `darwin-aarch64` with a shared `GETTY_HOME`), which the
+  fast path then takes; when the plugin goes away and no install follows; and in the
+  previous version's directory after a pin bump. Depending on where the install stopped,
+  such a stage can hold the verified archive (about 54 MB for Bun 1.4.5 on `windows-x64`)
+  and part or all of the extracted binary (up to about 115 MB more), or on Linux the
+  distribution fallback's `unzip/` directory. Like the earlier
+  layout's entries, it is safe to delete by hand while no install runs; a published slot
+  never refers to one.
 
 ## Starting Bun: no project configuration
 
