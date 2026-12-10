@@ -1,0 +1,22 @@
+---
+claimed_at: 2026-12-10T18:15:45Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T18:15:45Z
+created: 2026-12-10T03:25:33Z
+id: 93
+priority: low
+started: 2026-12-10T15:56:42Z
+status: done
+tags:
+- starter
+- security
+title: 'getty-bun.sh: an https mirror that redirects to http:// is still followed'
+updated: 2026-12-10T18:15:45Z
+---
+
+fetch() runs `curl -L` and wget with their default redirect protocols, so a Bun download from an https base URL (the default GitHub mirror or an https GETTY_BUN_MIRROR) that redirects to http:// is fetched in plain text. The pinned sha256 still guards the bytes, so this is defence in depth and privacy, not integrity. Proposal: when the mirror is https://, pin redirects to https (`curl --proto =https --proto-redir =https`; for wget, which has no such switch outside recursive mode, check the redirect chain or refuse a redirect to http). The http fixture-server tests keep their http mirror. Do the same check for getty-bun.ps1. Done when an https mirror redirecting to http fails with one `getty-bun:` line, with a test for curl and for wget, or the card says why the checksum alone is enough. Reported from skilletor (was skilletor k260); skilletor picks it up by re-rendering the starters.
+
+Reviewed PASS round 2 by getty-bun-reviewer and getty-bun-windows-reviewer. Checks by the reviewer on the exact tree: bootstrap suite sh 402 pass/85 skip/0 fail; new files with BusyBox 30/0/0, against HEAD's starters 11 red as intended; SDK 1283/75/0; gate 47/0; pack 61 files; render-pin and render-template checks, dash/busybox/bash --posix -n, actionlint 1.7.12 clean. Not run: shellcheck (not installed), anything on Windows or macOS (no CI run; ci.yml needs a PR or workflow_dispatch).
+
+2026-12-10 18:15 Committed as f66e957 on next-0.3.4b (local, not pushed). Windows and macOS not yet run in CI.
