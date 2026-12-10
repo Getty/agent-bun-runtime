@@ -1,0 +1,30 @@
+---
+claimed_at: 2026-12-10T17:47:50Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T17:47:42Z
+created: 2026-12-10T06:47:50Z
+id: 97
+priority: low
+started: 2026-12-10T15:57:06Z
+status: done
+tags:
+- docs
+- codex
+- claude-code
+title: Skills and docs still say no real host has run a codec; the 0.3.3 integration
+  test did
+updated: 2026-12-10T17:47:50Z
+---
+
+From the k89 review (2026-12-10). The 0.3.3 integration test (2026-12-09, starters at 1a2fd8b = v0.3.3) ran consumers on Linux x64: Claude Code 2.1.340 with skilletor, loadguard, ruler, thinktwice, agent-irc, ACK; Codex 0.153.4 with skilletor, loadguard, agent-irc; all green. thinktwice and skilletor import both codecs, ruler the claude-code one. Now stale: skills/getty-bun-integration/SKILL.md:26-28; references/claude-code.md:16-17 (the run-mcp part still holds); references/contract.md:8 (Linux part and 'no real host has run a codec'); references/codex.md:6-7 (decide against docs/plan.md whether the Codex 0.153.4 runs count for the phase 3a gate); docs/sdk.md:244. Optionally list the Linux host runs in references/verification.md:22. The record of those runs lives outside the repo; cite it the way k89 did (a card note) before citing it in the skills.
+
+2026-12-10 15:58 Record of the 0.3.3 integration test, real hosts on Linux (2026-12-09; candidate starters and SDK at 1a2fd8b, released as v0.3.3; Linux x64, Debian 13, CPU without AVX2 so linux-x64-baseline; isolated HOME, CLAUDE_CONFIG_DIR or CODEX_HOME and GETTY_HOME per run; Bun from a local fixture mirror, one real download per host; consumers rebuilt their bundles against the candidate package). Claude Code 2.1.340 (-p): skilletor SessionStart, UserPromptSubmit and PostToolUse, context and systemMessage reached the model; loadguard async install, run-ready context, PreToolUse deny with its reason at the model; ruler ensure, compaction-instructions via /compact byte-equal to main; thinktwice deny/ask/block reached the model, warm 84-181 ms; agent-irc MCP server connected through the starter (run), mcp_tool hooks ok; ACK loads, no hooks. Codex 0.153.4 (exec, hook trust set through app-server config/batchWrite): skilletor SessionStart context at the model, UserPromptSubmit exit 0; loadguard async install, context at the model, deny with its reason; agent-irc hooks ok. No finding that occurred with the candidate only. Not run there: Codex on Windows, Claude Code interactive.
+
+2026-12-10 16:41 Codec imports checked read-only at the consumers' current HEADs (2026-12-10): loadguard ts/host.ts:5-6 imports both @getty/agent-bun-runtime/claude-code and /codex (since 76afbe9, 2026-12-03, before the 0.3.3 test); skilletor src/cli.ts:3-4 both; thinktwice src/hook.ts:9-10 both; ruler src/entry.ts:5 claude-code only; agent-irc no SDK import (its hooks are mcp_tool; bin/agent-irc runs its server through the starter's run).
+
+2026-12-10 16:50 Hook-line forms at the revisions the 0.3.3 integration test ran on 2026-12-09 (the consumers' local it-0.3.3 commits, read-only, 2026-12-10). skilletor 59d4ce5: Claude Code hooks/hooks.json the dot-sourced polyglot, . "${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.cmd" run dist/skilletor.js hook <event> claude-code; exit $LASTEXITCODE; Codex hooks/codex-hooks.json command sh "${PLUGIN_ROOT}/bootstrap/getty-bun.sh" run dist/skilletor.js hook <event> codex, commandWindows powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${PLUGIN_ROOT}\bootstrap\getty-bun.ps1" ... codex. loadguard 50fc894: Claude Code sh "${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh" run dist/confine.js claude-code and sh ".../getty-bun.sh" run-ready dist/hook.js claude-code || exit 0; Codex the same with ${PLUGIN_ROOT} and codex, commandWindows exit 0. thinktwice 9446858: Claude Code the polyglot line, . "${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.cmd" run dist/hook.js claude-code; exit $LASTEXITCODE. ruler 4bbd9c5: its own launchers ${CLAUDE_PLUGIN_ROOT}/hooks/ruler and hooks/getty-bun (exec form, they call the sh starter). Identical to the consumers' hooks files at their current HEADs.
+
+Reviewed PASS (getty-bun-reviewer, round 3 plus the dating delta in the k93/k98 review): bun test ./test/ 1283/75/0, typecheck 0, git diff --check clean. Ready for the release manager's commit (docs group).
+
+2026-12-10 17:47 Committed as 144ee06 on next-0.3.4b (local, not pushed).
