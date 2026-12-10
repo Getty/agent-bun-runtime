@@ -261,8 +261,13 @@ forwarding), not run under a real host (the hub checks it); the host facts are
 hub-observed (agent-developer and agent-irc K9, 2026-11-27, Claude Code 2.1.332, Codex 0.148.0; details in
 [claude-code.md](../getty-bun-integration/references/claude-code.md)).
 
-The hook lines are source-checked against the hosts. On Windows, the polyglot line ran
-under Claude Code 2.1.340 in `claude -p` with Git Bash (above, card
+The hook lines are source-checked against the hosts, and on Linux x64 executed in print
+mode: under Claude Code 2.1.340 in `claude -p` the polyglot line (skilletor, thinktwice)
+and the `sh` shell-form line (loadguard), under Codex 0.153.4 in `codex exec` the `sh`
+`command` line (skilletor, loadguard; card `agent-bun-runtime k97`), and under codex-cli
+0.175.0 the same line in a scratch plugin (card `agent-bun-runtime k96`). The Claude Code
+exec form, macOS hosts and interactive sessions: not checked. On Windows, the polyglot
+line ran under Claude Code 2.1.340 in `claude -p` with Git Bash (above, card
 `agent-bun-runtime k89`); the Codex `commandWindows` line under a real Codex on Windows:
 not checked. The starters themselves are executed in agent-bun-runtime CI.
 

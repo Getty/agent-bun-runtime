@@ -541,9 +541,24 @@ consumers' move in [release-0.2.1.md](release-0.2.1.md).
   shell form ([ADR 0010](adr/0010-claude-code-on-windows-cmd-polyglot.md)), see
   "Decided". The measurements it rests on: windows-developer `docs/hook-start-windows.md`
   (Claude Code 2.1.287; probes x9, y1, q6) and [hook-cost.md](hook-cost.md).
-- **Codex re-trust on updates.** The Codex docs say a plugin update that changes a
-  bundled script needs a new hook review, even when the hook definition stays the same.
-  Measure in phase 3a what counts as a bundled script (the starter, the entry, both).
+- **Codex re-trust on updates** was answered on 2026-12-10 (k91, k95); it is a host
+  fact, not an owner decision, so it has no ADR. It depends on the Codex version: up to
+  0.163.x the trust covers the hook definition only (event, matcher, the command as
+  written, timeout, `async`, `statusMessage`, a non-default `additionalContextLimit`),
+  so an update that changes the starter or the entry keeps it. From 0.164.0 it covers
+  the definition plus a hash of every file under the plugin root: every plugin update
+  (re-rendered starters, a rebuilt entry, a new manifest version) needs a new hook
+  review, and until then each run fails with "plugin contents changed; hook approval
+  required", or blocks its event when the hook has `onFailure: "block"`. What counts is
+  the whole plugin root, not the starter or the entry alone. Source-checked at
+  `rust-v0.153.4`, `rust-v0.164.0`, `rust-v0.173.0` and `rust-v0.175.0`; executed with
+  codex-cli 0.153.4 and 0.175.0 on Linux x64 (`getty-bun-integration`,
+  `references/codex.md`, "Review trust and activation"). The cost of that check is
+  measured (k94, from the k96 probe; codex-cli 0.175.0, Linux x64): the root is hashed
+  on every run of each of its hooks, about 3 ms more per run than a 2-file root for a
+  getty-bun-shaped root (6 files, 144 KB), about 70 ms more for 3 MB in 172 files. The
+  same reference recommends an installed root of only the manifests, hooks files,
+  skills, `bootstrap/` and the bundle; a guideline, no ADR.
 
 ## Decided
 

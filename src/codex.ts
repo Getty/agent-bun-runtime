@@ -4,8 +4,15 @@
  *
  * Every Codex rule below is source-checked against openai/codex
  * 3f65e9f13165d85d1b1fbe20ce06c55758f927b9; paths are relative to its repository root.
- * Only the `PreToolUse` context placement is also executed (k85); real Codex runs are
- * phase 3a (k22).
+ * Executed through a getty-bun starter on codex-cli 0.175.0 (Linux x64, 2026-12-10,
+ * card agent-bun-runtime k96): Codex accepted every output written here for
+ * `SessionStart` (add-context beside notify-user), `UserPromptSubmit`, `PreToolUse`
+ * (add-context alone, and deny with a reason beside add-context) and `PostToolUse`
+ * (add-context beside notify-user), and each context reached the model; `Stop` decoded
+ * generically. The same probe on codex-cli 0.153.4 (same card): the same outputs
+ * accepted, each context at the model and the deny blocking the call; the notify-user
+ * warning was observed on 0.175.0 only. `SubagentStart` and `tool-input` were not part
+ * of that probe (`tool-input` beside add-context: 0.153.4, k85).
  */
 import { decodeGenericEvent, defineCodec, type HookCodec } from "./codec.js";
 import { createInvocation, type HookInvocation } from "./context.js";
@@ -53,7 +60,9 @@ const EVENTS: Readonly<Record<CodexEvent, EventRule>> = {
   // codex-rs/hooks/src/events/pre_tool_use.rs:181-197. Codex reads `additionalContext`
   // (pre_tool_use.rs:230-240) and puts it next to the call's result: executed on
   // codex-cli 0.153.4 (Linux x64, 2026-12-08, k85), alone, beside deny and beside
-  // allow with updatedInput, the context reached the model.
+  // allow with updatedInput, the context reached the model. On 0.153.4 and 0.175.0 (k96)
+  // the next model request carries it as a developer message between the call's
+  // `function_call` and its `function_call_output`, a deny's reason in that output.
   PreToolUse: {
     lifts: ["turn_id", "tool_name"],
     placement: "tool-result",
@@ -61,8 +70,13 @@ const EVENTS: Readonly<Record<CodexEvent, EventRule>> = {
   // PostToolUseCommandInput, schema.rs:321-343, built at
   // codex-rs/hooks/src/events/post_tool_use.rs:154-170 after a successful tool call
   // (codex-rs/core/src/tools/registry.rs:1061-1079). The context becomes a developer
-  // message after the tool's result (registry.rs:1081-1089, hook_runtime.rs:908-924),
-  // from `hookSpecificOutput.additionalContext` (post_tool_use.rs:204-215).
+  // message once the tool has run (registry.rs:1081-1089, hook_runtime.rs:908-924),
+  // from `hookSpecificOutput.additionalContext` (post_tool_use.rs:204-215). It is
+  // recorded before the call's output (rust-v0.175.0: recorded in `apply_post_tool_use`,
+  // registry.rs:1268-1291, which the dispatch awaits before it returns the result,
+  // registry.rs:1095-1120): on 0.153.4 and 0.175.0 (k96) the next model request has it
+  // between the `function_call` and its `function_call_output`, after the `PreToolUse`
+  // context.
   PostToolUse: {
     lifts: ["turn_id", "tool_name"],
     placement: "tool-result",

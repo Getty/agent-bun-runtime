@@ -9,12 +9,20 @@ JavaScript of `@anthropic-ai/claude-code` 2.1.332, with line and byte offset in
 agent-bun-runtime `src/claude-code.ts`. **Executed** through payloads loadguard recorded
 on Claude Code 2.1.283, which the codec's fixtures reuse, and for `PreCompact` and
 `PostToolBatch` with hand-written hooks (not the codec) under Claude Code 2.1.332 in `-p`
-against an isolated home, Linux x64, 2026-11-30 (agent-bun-runtime k75). A starter has
-run under real Claude Code in agent-irc's live check K9 (hub-observed, Claude Code
-2.1.332, Linux x64), which started agent-irc's MCP server through the 0.1.0 starter, and
-on Windows in `claude -p` (Claude Code 2.1.340, card `agent-bun-runtime k89`; "Windows:
-the dot-sourced polyglot", Evidence). No real
-Claude Code has run the codec, a codec hook from agent-bun-runtime or `run-mcp`. Read
+against an isolated home, Linux x64, 2026-11-30 (agent-bun-runtime k75). **Executed**
+through the codec under real Claude Code in `-p`, Linux x64: a probe through the codec and
+`main()` on 2.1.339 (`PreToolUse` add-context, agent-bun-runtime k84), and on 2.1.340 the
+consumer hooks of skilletor (`SessionStart`, `UserPromptSubmit`, `PostToolUse`), loadguard
+(async install, `run-ready`, a `PreToolUse` deny), ruler (`ensure`, compaction
+instructions on `/compact`) and thinktwice (deny, ask, block), each bundled on the codec
+and run through the 0.3.3 starters; context, `systemMessage` and reasons reached the model
+(2026-12-09, isolated `HOME`, `CLAUDE_CONFIG_DIR` and `GETTY_HOME`, card
+`agent-bun-runtime k97`). A starter has run under real Claude Code in agent-irc's live
+check K9 (hub-observed, Claude Code 2.1.332, Linux x64), which started agent-irc's MCP
+server through the 0.1.0 starter, again through the 0.3.3 starter's `run` on 2.1.340
+(k97), and on Windows in `claude -p` (Claude Code 2.1.340, card `agent-bun-runtime k89`;
+"Windows: the dot-sourced polyglot", Evidence). Not checked: an interactive session with
+these hooks, and `run-mcp` under any real Claude Code. Read
 [contract.md](contract.md) for the declaration and the starter interface, [sdk.md](sdk.md)
 for the entry.
 
@@ -34,8 +42,9 @@ for the entry.
 ## Run hooks through the starter
 
 `hooks/hooks.json` of a plugin that serves Claude Code on Linux and macOS only (on Windows
-too: [the polyglot line](#windows-the-dot-sourced-polyglot)); shape not executed under
-Claude Code:
+too: [the polyglot line](#windows-the-dot-sourced-polyglot)); this shape executed under
+Claude Code 2.1.340 in `-p` on Linux x64 (loadguard's hooks, with `run` and `run-ready`,
+card `agent-bun-runtime k97`), on macOS not checked:
 
 ```json
 {
@@ -57,8 +66,8 @@ Claude Code:
 
 Exec form, without a shell (Claude Code 2.1.139 or later; `sh` resolved on PATH, no
 quoting): `"command": "sh", "args": ["${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh", "run",
-"dist/hook.js", "claude-code"]`. Either `sh` line stays the line for a Linux/macOS-only
-plugin: it needs neither the polyglot nor its dash workaround.
+"dist/hook.js", "claude-code"]`; not executed under Claude Code. Either `sh` line stays the
+line for a Linux/macOS-only plugin: it needs neither the polyglot nor its dash workaround.
 
 - The trailing `claude-code` names the host for an entry that serves Codex too
   ([sdk.md](sdk.md), "The entry"). Claude Code always reads `hooks/hooks.json`; Codex
@@ -401,6 +410,11 @@ Evidence:
   [dependencies-and-execution.md](dependencies-and-execution.md), "Detached long-lived
   child processes". An interactive session: not checked. Details: agent-bun-runtime
   `bootstrap/README.md`, "Polyglot" and "Bun ends with the starter (k13)".
+- **Executed under Claude Code 2.1.340 in `claude -p` on Linux x64** (Debian 13,
+  2026-12-09, card `agent-bun-runtime k97`): the hooks of skilletor and thinktwice through
+  this line reached the model. Which shell Claude Code ran the line under, and so whether
+  the dash re-run was taken, is not recorded. An interactive session and macOS: not
+  checked.
 - **Source-checked** (a string search of the Claude Code 2.1.341 binary, not executed):
   its built-in Git Bash candidates are `C:\Program Files\Git\bin\bash.exe` and the
   `Program Files (x86)` counterpart, Git's `bin\bash.exe` wrapper.
@@ -408,7 +422,8 @@ Evidence:
   before PowerShell parses it (else PowerShell reads its own, empty variable and the line
   exits 0 as above); how Claude Code hands the line to PowerShell; the exit tail under a
   real host; whether Claude Code's `sh -c` on Linux has exactly the shape the dash
-  workaround needs (`<sh> -c '<line>'`, no extra arguments, nothing before the dot);
+  workaround needs (`<sh> -c '<line>'`, no extra arguments, nothing before the dot): the
+  line ran on Linux (above), but the shell that ran it is not recorded;
   Windows without Git for Windows at all.
 
 ## MCP servers

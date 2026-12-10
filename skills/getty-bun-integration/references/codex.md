@@ -3,9 +3,16 @@
 Codex is served by the codec `@getty/agent-bun-runtime/codex` and the starters (`command`
 plus `commandWindows`). Facts from the Codex documentation are marked **documented, not
 executed**; facts read in the Codex source are **source-checked** at openai/codex
-`3f65e9f`. No real Codex has run a codec or a starter from agent-bun-runtime yet: that is
-the phase 3a gate (briefing, Codex 0.153.4). Read [contract.md](contract.md) for the
-`package.json` requirement and the starter interface, [sdk.md](sdk.md) for the entry.
+`3f65e9f` unless a passage names another commit or tag. Codex 0.153.4 in `codex exec` ran
+the hooks of skilletor and loadguard through the 0.3.3 starters on the Codex codec, and
+agent-irc's `mcp_tool` hooks (executed, 2026-12-09, Linux x64, isolated `HOME`,
+`CODEX_HOME` and `GETTY_HOME`, hook trust set through the app-server's
+`config/batchWrite`; card `agent-bun-runtime k97`). Those are host runs outside the
+phase 3a gate, which asks for briefing on real Codex with a subagent receiving its skills,
+plus a Windows card; agent-bun-runtime has not recorded that gate as passed. Not run: Codex
+on Windows (the `commandWindows` line), an interactive Codex session. Read
+[contract.md](contract.md) for the `package.json` requirement and the starter interface,
+[sdk.md](sdk.md) for the entry.
 
 ## Contents
 
@@ -21,8 +28,11 @@ the phase 3a gate (briefing, Codex 0.153.4). Read [contract.md](contract.md) for
 
 ## Run hooks through the starter
 
-Each Bun-dependent hook carries a POSIX `command` and a Windows `commandWindows`. Shape,
-source-checked, **not executed under Codex**:
+Each Bun-dependent hook carries a POSIX `command` and a Windows `commandWindows`. Shape
+source-checked; the POSIX `command` line executed under Codex on Linux x64: 0.153.4 ran
+loadguard's line of this shape (card `agent-bun-runtime k97`), 0.175.0 this shape with an
+entry bundled from the Codex codec (card `agent-bun-runtime k96`). The `commandWindows`
+line has not run under Codex:
 
 ```json
 {
@@ -67,8 +77,11 @@ source-checked, **not executed under Codex**:
   (`codex-rs/core/src/environment_selection.rs:1537-1548`) does it fall back to `$SHELL`
   (else `/bin/sh`) with `-lc`, a login shell, or on Windows to `%COMSPEC%` (else `cmd.exe`)
   with `/C` (`codex-rs/hooks/src/engine/command_runner.rs:456-466`). There is no exec form.
-  Open for phase 3a: which shell a real session uses, whether it reads startup files (zsh
-  reads `.zshenv` without login too), and what lands on stdout ahead of the hook JSON.
+  Still open: which shell a real session uses and whether it reads startup files (zsh
+  reads `.zshenv` without login too); the Linux runs of k96 and k97 did not record the
+  shell. In those runs nothing landed on stdout ahead of the hook JSON: Codex 0.175.0
+  parsed every codec output (k96, below). A user's startup files may still write there;
+  not checked.
 - Write `"${PLUGIN_ROOT}"` inside double quotes in both lines: the substituted Windows
   path carries backslashes and may carry spaces. Keep `commandWindows` valid in
   PowerShell and in `cmd` alike: a bare `powershell.exe`, double-quoted path arguments, no
@@ -143,6 +156,25 @@ All documented, not executed, except where a row says so ([Hooks](https://learn.
 Source-checked against `3f65e9f`, with file and line in agent-bun-runtime `src/codex.ts`;
 the release's `docs/sdk.md`, "The Codex codec", has the table with the exact stdout.
 
+Executed with codex-cli 0.175.0 and 0.153.4 on Linux x64 (2026-12-10, isolated `HOME`,
+`CODEX_HOME` and `GETTY_HOME`, a mock Responses endpoint, starters rendered from
+agent-bun-runtime and an entry bundled from `src/codex.ts`; card `agent-bun-runtime k96`):
+0.175.0 accepted every codec output it was given: `SessionStart` `add-context` plus
+`notify-user`, `UserPromptSubmit` `add-context`, `PreToolUse` `deny` with its reason plus
+`add-context` (the tool did not run) and `add-context` alone, `PostToolUse` `add-context`
+plus `notify-user`, `Stop` `no-decision`. On 0.153.4 only `codex exec --json` turns ran,
+without hook statuses: there every context reached the next model request and the `deny`
+blocked the call, which a rejected output would not have done; the `notify-user` warning
+was observed on 0.175.0 only. The real inputs of
+`SessionStart`, `UserPromptSubmit`, `PreToolUse` and `PostToolUse` carry exactly the keys,
+in the same order, as agent-bun-runtime's `test/fixtures/codex/input/`, the same on both
+versions. Where the context lands in the next model request, on both versions:
+`SessionStart` as a developer message before the user prompt, `UserPromptSubmit` right
+after the user message, `PreToolUse` and `PostToolUse` between the tool's call and its
+output, the `PostToolUse` context after the `PreToolUse` one (all executed, k96; for
+`PostToolUse` source-checked too, `codex-rs/core/src/tools/registry.rs:1268-1291` at
+`rust-v0.175.0`).
+
 - Events with rules: `SessionStart`, `SubagentStart`, `UserPromptSubmit`, `PreToolUse`,
   `PostToolUse`. Any other event decodes generically and encodes only `no-decision`.
 - `add-context` at `session-start-input`, `subagent-input` (the subagent's thread only),
@@ -161,40 +193,91 @@ the release's `docs/sdk.md`, "The Codex codec", has the table with the exact std
 - `notify-user` is a top-level `systemMessage`, shown as a warning under the hook's line
   in the TUI, also beside another effect.
 - Unknown keys in hook output make Codex reject the whole JSON
-  (`codex-rs/hooks/src/schema.rs:385-425`); the codec writes only known keys. Stdout that
-  begins with `{` or `[` but does not parse fails the hook; other text becomes plain
-  context (`session_start.rs:240-313`): keep handlers off stdout.
+  (`codex-rs/hooks/src/schema.rs:385-425`; still so at `rust-v0.175.0`,
+  `schema.rs:90`, `:130`, `:145`, `:231`, `:244`, `:413-475`); the codec writes only known
+  keys. Stdout that begins with `{` or `[` but does not parse fails the hook; other text
+  becomes plain context (`session_start.rs:240-313`): keep handlers off stdout.
 
 ## Exit codes in Codex
 
-Source-checked, not executed:
+Source-checked at openai/codex `e238de1` (`rust-v0.175.0`); every line range in this
+section is at that tag unless a passage names another tag. The rules were first read at
+`3f65e9f` and are unchanged in substance there. Executed where a passage cites card
+`agent-bun-runtime k96` (codex-cli 0.175.0, Linux x64, 2026-12-10; the starter failing
+with exit 1 and its `getty-bun: ` line); exit 2 is not executed.
 
 - **Start hooks** (`SessionStart`, `SubagentStart`): every non-zero exit, 2 included,
   fails the hook ("hook exited with code N"), and stdout and stderr are discarded, so the
-  SDK's stderr line is not shown (`codex-rs/hooks/src/events/session_start.rs:316-330`).
-  The turn stops only when the hook is configured with `onFailure: "block"` (Codex 0.173.0
-  or later; part of the definition hash, so adding it asks for a new review,
-  `discovery.rs:729-738` at `e238de1`) and runs synchronously
-  (`codex-rs/hooks/src/events/common.rs:74-90`, `codex-rs/hooks/src/engine/mod.rs:216-226`,
-  `session_start.rs:345-348`). How the TUI
-  and `codex exec` report the failure is measured in phase 3a.
+  SDK's stderr line is not shown (`codex-rs/hooks/src/events/session_start.rs:316-330` at
+  `rust-v0.175.0`). The turn stops only when the hook is configured with
+  `onFailure: "block"` (Codex 0.173.0 or later; part of the definition hash, so adding it
+  asks for a new review, `discovery.rs:729-738` at `rust-v0.175.0`) and runs synchronously
+  (`codex-rs/hooks/src/events/common.rs:74-90`, `codex-rs/hooks/src/engine/mod.rs:245-255`,
+  `session_start.rs:345-348`, at `rust-v0.175.0`). Executed (k96): a blocked
+  `SessionStart` stopped the turn.
 - **`UserPromptSubmit`, `PreToolUse`, `PostToolUse`:** exit 2 with non-empty stderr blocks
   the prompt or the tool call, stderr trimmed as the reason
-  (`codex-rs/hooks/src/events/user_prompt_submit.rs:229-245`, `pre_tool_use.rs:268-284`);
-  on `PostToolUse` it rejects the result as feedback to the model, the tool has already run
-  (`post_tool_use.rs:264-280`). The SDK's one line is never empty, so an entry with
-  `onFailure: "closed"` blocks there when it fails.
-- **`Stop`, `SubagentStop`:** exit 2 with non-empty stderr blocks the stop and the stderr
-  becomes the continuation prompt: Codex keeps working with the SDK's error line as its
-  prompt (`stop.rs:330-355`, `codex-rs/core/src/session/turn.rs:882-899`). On
-  `PermissionRequest` exit 2 denies (`permission_request.rs:263-278`); on `PreCompact`
-  and `PostCompact` it is a plain failure (`compact.rs:318-325`). So `"closed"` only on
-  entries that serve nothing but `PreToolUse` or `UserPromptSubmit`.
-- Exit 1 fails the hook and Codex goes on, unless the hook is configured with
-  `onFailure: "block"` (0.173.0 or later) and runs synchronously
-  (`pre_tool_use.rs:285-305`, `common.rs:74-90`).
-  An async hook (`"async": true`) can apply neither exit 2 nor a decision
-  (`codex-rs/hooks/src/engine/mod.rs:199-214`).
+  (`codex-rs/hooks/src/events/user_prompt_submit.rs:229-245`, `pre_tool_use.rs:284-300`,
+  at `rust-v0.175.0`); on `PostToolUse` it rejects the result as feedback to the model, the
+  tool has already run (`post_tool_use.rs:272-288` at `rust-v0.175.0`). The SDK's one line
+  is never empty, so an entry with `main({ onFailure: "closed" })` blocks there when it
+  fails.
+- **`Stop`, `SubagentStop`:** exit 2 with non-empty stderr blocks the stop and the
+  stderr becomes the continuation prompt: Codex keeps working with the SDK's error line as
+  its prompt (`stop.rs:330-355`, `codex-rs/core/src/session/turn.rs:889-906`, at
+  `rust-v0.175.0`); a failure that persists repeats at every stop (derived). On
+  `PermissionRequest` exit 2 denies (`permission_request.rs:263-278` at `rust-v0.175.0`);
+  on `PreCompact` and `PostCompact` it is a plain failure (`compact.rs:318-325` at
+  `rust-v0.175.0`). So `"closed"` only on entries that serve nothing but `PreToolUse` or
+  `UserPromptSubmit`.
+- **Exit 1** fails the hook and Codex goes on (`pre_tool_use.rs:301-321`,
+  `common.rs:74-90`, at `rust-v0.175.0`). Executed (k96): status `failed`, the entry
+  "hook exited with code 1", the turn continued. An async hook (`"async": true`) can apply
+  neither exit 2 nor a decision (`codex-rs/hooks/src/engine/mod.rs:228-243` at
+  `rust-v0.175.0`).
+- **The `getty-bun: ` line is lost.** On most events Codex keeps a failing hook's stderr
+  only as an exit-2 reason. Executed (k96): on exit 1 the starter's line never reached the
+  user on any event the probe ran. The source makes an exception for `PreCompact`,
+  `PostCompact` and `SessionEnd`, which show the trimmed stderr as the error
+  (`compact.rs:318-325`, `session_end.rs:110-117` at `rust-v0.175.0`; not executed). How
+  a failure shows (k96): `codex exec --json` has no hook events at all; plain
+  `codex exec` on 0.175.0 prints `hook: <Event> Failed` on stderr for a failed hook and
+  `hook: PreToolUse Blocked` for a blocked one; the TUI: not checked. A diagnosis
+  therefore runs the hook line by hand or reads the starter's `status`, not Codex's
+  output.
+
+**Codex's `onFailure: "block"`** is a key of the hook in the hooks file, not the SDK's
+`main({ onFailure })`. On a failed synchronous run (exit 1, a timeout, a trust error) it
+applies the event's block (`common.rs:74-90`, `engine/mod.rs:245-255` at
+`rust-v0.175.0`). Executed on 0.175.0 (k96), starter exit 1:
+
+- `UserPromptSubmit` and `SessionStart`: blocked, the turn stopped.
+- `PreToolUse`: blocked, the tool did not run. Codex hands the model every `PreToolUse`
+  block reason in one of two forms, the reason's trailing period trimmed
+  (`codex-rs/core/src/hook_runtime.rs:294-307`):
+  - `Bash` and `apply_patch` with a string `command`:
+    `Command blocked by PreToolUse hook: <reason>. Command: <command>`; executed with a
+    codec `deny` reason (k96).
+  - Any other tool: `Tool call blocked by PreToolUse hook: <reason>. Tool: <name>`.
+
+  For `onFailure` the reason is Codex's own "PreToolUse hook failed. This hook is
+  configured to block continuation on failure." (`engine/mod.rs:245-255`), set as
+  `block_reason` like a `deny` (`pre_tool_use.rs:318-321`); that it reaches the model in
+  these forms is source-derived, not executed.
+- `Stop`: **an endless loop.** Each blocked stop became a continuation prompt with a new
+  model request, and the next stop failed again: 335 continuations in 120 s until a
+  timeout killed Codex. The block reason is the continuation (`stop.rs:374-378`), and
+  Codex sets no limit; `stop_hook_active` only reaches the next hook's input
+  (`turn.rs:889-906`).
+  `SubagentStop` runs through the same code (source-checked; not executed).
+- Codex 0.153.4 ignores the key silently: its hook handler has no `onFailure` field and
+  does not reject unknown keys (`codex-rs/config/src/hook_config.rs:161-185` at
+  `rust-v0.153.4`; executed, k96), so the hook fails open there.
+
+**Never put `onFailure: "block"` on a `Stop` or `SubagentStop` hook.** Use it only where a
+block ends something: `UserPromptSubmit`, `PreToolUse`, a start hook. Remember that a trust
+error counts as a failure: after every plugin update such a hook blocks its event until the
+user reviews it again ([Review trust and activation](#review-trust-and-activation)).
 
 ## Start an MCP server under Codex
 
@@ -405,14 +488,29 @@ happens to it depends on the version (below).
   `events/user_prompt_submit.rs:149-156`, `events/pre_tool_use.rs:227-229`,
   `events/common.rs:75-89`, `engine/mod.rs:245-255`; `plugin_fingerprint.rs` is absent at
   `rust-v0.163.0` and the same file at `rust-v0.164.0`, `rust-v0.175.0` and main.
-- **Symlinks and a lean root (from 0.164.0).** Installation copies regular files and
-  directories only and drops symlinks (`core-plugins/src/store.rs:736-760` at `e238de1`),
-  so a symlink or other non-regular entry arises only when something writes into the
-  installed root. It fails the fingerprint: the plugin's hooks disappear from `/hooks`
-  and cannot be reviewed (`discovery.rs:861-872`), and a hook with an earlier entry fails
-  at run time (source-checked). The whole root is hashed on every hook run, inside its
-  timeout, so keep it lean: no `node_modules`, fixtures or `.git` (the cost is not
-  measured).
+- **Symlinks.** Installation copies regular files and directories only and drops
+  symlinks, in every version checked (`core-plugins/src/store.rs:790-814` at
+  `rust-v0.153.4`, `:736-760` at `rust-v0.175.0`), so a symlink or other non-regular entry
+  arises only when something writes into the installed root. From 0.164.0 it fails the
+  fingerprint: the plugin's hooks disappear from `/hooks` and cannot be reviewed
+  (`discovery.rs:861-872`), and a hook with an earlier entry fails at run time
+  (source-checked at `e238de1`).
+- **A lean root (from 0.164.0).** The whole root is hashed on every run of every one of
+  its hooks, inside the hook's timeout, and the time counts toward the run's `durationMs`
+  (`command_runner.rs:218-248` at `e238de1`). Executed on codex-cli 0.175.0, Linux x64
+  (card `agent-bun-runtime k94`, measured in the k96 probe; a `UserPromptSubmit` hook
+  running `true`, 21 turns on one app-server thread, `durationMs` from `hook/completed`),
+  medians per run: a root of 2 files, 8-10 ms; a getty-bun-shaped root (6 files, 144 KB:
+  the starters plus the bundle), 12 ms; about 3 MB in 172 files, 77-81 ms (single runs
+  53-121 ms). Against the 2-file root that is about 3 ms more per run for the lean root
+  and about 70 ms more for 3 MB, some 20-25 ms per MB at that file density (derived; one
+  host, and these points do not separate size from file count). Guidance from these
+  numbers, not a Codex limit: ship in the installed root only what runs or is read, the
+  manifests, the hooks files, the skills, `bootstrap/` and the committed bundle; no
+  `node_modules`, sources, tests, fixtures or `.git`. A hot hook (`PreToolUse`,
+  `UserPromptSubmit`) pays the hash on every call, and each matching hook of the plugin
+  hashes the root for itself (source-checked, `plugin_trust.rs:27-49`; not measured).
+  Installing Bun into `GETTY_HOME` leaves the root's hash unchanged (executed, k96).
 
 Executed on 2026-12-10, Linux x86_64, with codex-cli 0.153.4 and with 0.175.0
 (`npm install --prefix <tmp> @openai/codex@0.175.0`): isolated `HOME`, `CODEX_HOME` and
@@ -443,19 +541,29 @@ mock Responses endpoint (a `model_providers` entry with a `127.0.0.1` `base_url`
   pinned the baseline; the next changed script was `modified` and its run `failed` with
   the same error.
 
+- With getty-bun itself (codex-cli 0.175.0, the starters and a codec entry as plugin,
+  trust granted the same way; card `agent-bun-runtime k96`): untrusted, none of the five
+  hooks ran, `GETTY_HOME` stayed empty and the turn answered. A changed starter, a rebuilt
+  `dist/hook.js` or a changed hooks file each turned the hooks `modified`; every run then
+  failed with "plugin contents changed; hook approval required" and the entry never
+  started, until a new grant made them `trusted` again. The Bun install into
+  `GETTY_HOME` did not change the root's hash. `--dangerously-bypass-hook-trust` ran the
+  `modified` hooks and logged one `error` item per hook group naming the flag. The
+  definition hashes of the same hooks were equal on 0.153.4 and 0.175.0.
+
 The documentation's "if a plugin update changes a bundled script, Codex requires a new
 review" ([plugin-bundled hooks](https://learn.chatgpt.com/docs/hooks.md#plugin-bundled-hooks))
 holds from 0.164.0, where any changed file counts, and not for 0.163.x and older.
 
 **For a consumer: expect a re-review after every plugin update.** On current Codex a Bun
-pin bump (re-rendered starters), a rebuilt entry, or a new manifest version alone (the
-manifest is a file under the root; source-checked) changes the plugin's contents. Until
-the user reviews the hooks again, each run fails with the trust error and Codex goes on
-without the hook; a hook with `onFailure: "block"` blocks its event on every run instead.
-Say so in the consumer's `Changes`. Only Codex 0.163.x and older keep the trust across such
-an update; there the consumer's own release review is the boundary for its scripts. Keep
-runtime writes out of the plugin root, which would turn the plugin's own hooks `modified`;
-getty-bun keeps its store in `GETTY_HOME`.
+pin bump (re-rendered starters), a rebuilt entry (both executed, k96), or a new manifest
+version alone (the manifest is a file under the root; source-checked) changes the plugin's
+contents. Until the user reviews the hooks again, each run fails with the trust error and
+Codex goes on without the hook; a hook with `onFailure: "block"` blocks its event on every
+run instead. Say so in the consumer's `Changes`. Only Codex 0.163.x and older keep the
+trust across such an update; there the consumer's own release review is the boundary for
+its scripts. Keep runtime writes out of the plugin root, which would turn the plugin's own
+hooks `modified`; getty-bun keeps its store in `GETTY_HOME`.
 
 **Granting trust.** The user grants it: `/hooks` in the CLI, **Review hooks** in the
 desktop app. `/hooks` writes the entry through the app-server: `hooks/list` returns each hook's

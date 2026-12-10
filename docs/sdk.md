@@ -148,6 +148,12 @@ It handles the Codex command hooks `SessionStart`, `SubagentStart`, `UserPromptS
 `3f65e9f`, with file and line in `src/codex.ts`; `add-context` on `PreToolUse` (from
 0.3.3, k85) is also executed against codex-cli 0.153.4 (`codex exec`, Linux x64,
 2026-12-08): alone, beside `deny` and beside `tool-input`, the context reached the model.
+Executed through a getty-bun starter on codex-cli 0.175.0 (Linux x64, 2026-12-10, a
+mock model server, k96): Codex accepted the codec's output for `SessionStart`,
+`UserPromptSubmit`, `PreToolUse` (add-context alone, and `deny` beside add-context) and
+`PostToolUse`, and each context reached the model; on 0.153.4 the same probe saw the
+contexts reach the model and the `deny` block the call. `SubagentStart` was not part of
+it.
 
 | Event | Envelope | Effects | stdout |
 |---|---|---|---|
@@ -241,7 +247,10 @@ against the bundled JavaScript of `@anthropic-ai/claude-code` 2.1.332, with line
 offset in `src/claude-code.ts`. Executed through loadguard's recorded payloads (Claude
 Code 2.1.283, loadguard k7), which the fixtures reuse, and, for `PreCompact` and
 `PostToolBatch`, by hand-written hooks writing the same bytes on Claude Code 2.1.332 in
-`-p` (2026-11-30); no real Claude Code has run the codec itself yet.
+`-p` (2026-11-30). Executed through the codec under real Claude Code in `-p` on Linux
+x64: a probe on 2.1.339 (`PreToolUse` add-context, k84) and, on 2.1.340, the hooks of
+skilletor, loadguard, ruler and thinktwice through the 0.3.3 starters (2026-12-09, k97);
+not checked: an interactive session, Windows, macOS.
 
 | Event | Envelope | Effects | stdout |
 |---|---|---|---|

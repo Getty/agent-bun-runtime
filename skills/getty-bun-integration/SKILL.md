@@ -23,10 +23,14 @@ subsections. Built and released together:
   `@getty/agent-bun-runtime/upgrade` and `@getty/agent-bun-runtime/upgrade-cli` (the daily
   upgrade of Claude Code, its plugins and skilletor).
 
-Running and diagnosing an installed runtime: sibling skill `getty-bun`. No real Codex or
-Claude Code has run the codecs from agent-bun-runtime yet (Codex: phase 3a; Claude Code:
-only payloads loadguard recorded on 2.1.283); never claim that a host ran your hooks unless
-you observed it.
+Running and diagnosing an installed runtime: sibling skill `getty-bun`. Real hosts have run
+hooks on the codecs on Linux x64, in print mode only: Claude Code 2.1.340 in `claude -p`
+and Codex 0.153.4 in `codex exec` ran consumer hooks through the 0.3.3 starters (executed,
+card `agent-bun-runtime k97`), and Codex 0.175.0 in `codex exec` ran a scratch plugin
+through starters rendered from the agent-bun-runtime development tree on 2026-12-10 (after
+0.3.3, before 0.3.4), on the Codex codec, against a mock model server (executed, card
+`agent-bun-runtime k96`); not checked: an interactive session, Codex on Windows, a macOS
+host. Never claim that a host ran your hooks unless you observed it.
 
 ## Inspect the actual integration
 

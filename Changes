@@ -4,6 +4,21 @@ Revision history for agent-bun-runtime
   - The Codex reference says what hook trust covers per version (from
     0.164.0 every plugin file, so each update asks for a new review) and
     that only the user grants it.
+  - The Codex reference says to ship a lean plugin root from 0.164.0: Codex
+    hashes the whole root on every run of each hook (about 3 ms for a root
+    of the starters and a bundle, about 70 ms for 3 MB in 172 files), so
+    install only manifests, hooks files, skills, bootstrap/ and the bundle.
+    Installation drops symlinks; from 0.164.0 one in the root hides the
+    plugin's hooks from /hooks.
+  - The Codex reference says never to set Codex's onFailure "block" on a Stop
+    or SubagentStop hook: a failing starter then loops through endless
+    continuations. It also records that Codex drops the "getty-bun: " line
+    when a hook exits 1, so a failed hook is diagnosed by running its line.
+  - The skills and docs/sdk.md say what has been executed: the Codex codec's
+    output accepted by Codex 0.175.0 for SessionStart, UserPromptSubmit,
+    PreToolUse and PostToolUse; consumer hooks run through the 0.3.3
+    starters under Claude Code 2.1.340 in -p and Codex 0.153.4 in exec, on
+    Linux x64. Not checked: interactive sessions, Codex on Windows, macOS.
   - getty-bun.sh: a HUP, INT or TERM while it extracts Bun ends the install
     with its one line "getty-bun: stopped by a signal before Bun started";
     the line went to /dev/null under dash and BusyBox sh, and under bash
