@@ -1563,6 +1563,22 @@ on Git Bash: not checked. The stdin rule of the NUL-stdin limit: the same test f
 (a terminal on stdin, which needs a pty, not checked), and on Git Bash CI 45597390051,
 see that limit.)
 
+**Limit: `usr\bin\bash.exe` without a login shell.** Git for Windows' `usr\bin\bash.exe`
+started directly (not through the `bin\bash.exe` wrapper, and without `-l`) has no
+`/usr/bin` on `PATH`, so `getty-bun.sh` finds no `uname` and exits 1 before it can
+forward, with `getty-bun: uname not found on PATH; under Git Bash start bin\bash.exe or
+bash -l (usr\bin\bash.exe without a login shell has no /usr/bin on PATH)` (k98). This
+holds only when the Windows `PATH` does not already name Git's `usr\bin` (the Git for
+Windows installer's "optional Unix tools" choice adds it, and apparently GitHub's runners
+have it: CI 45589361806 forwarded and exited 0 from a direct `usr\bin\bash.exe`). A
+`uname` that is found but fails still gives `getty-bun: uname failed`. Whether a real
+host starts `usr\bin\bash.exe` that way: not checked (Claude Code 2.1.341's binary names
+the `bin` wrapper; `CLAUDE_CODE_GIT_BASH_PATH` could point elsewhere). (The exit 1 on
+the Windows test machine: executed, k86 review, 2026-12-10, with the old line; the new
+line: executed on Linux, `bootstrap/test/uname-path.test.ts`, under dash 0.5.12 with
+`PATH` naming an empty directory; its BusyBox rows run only with
+`GETTY_BUN_TEST_BUSYBOX`, and by hand BusyBox 1.37.0 gave the same line.)
+
 **Limit: PowerShell blocked by policy.** Where AppLocker or App Control (WDAC) blocks
 `powershell.exe`, the forwarding's executable check still passes and starting it fails:
 the caller sees exit 126 and the shell's own error line, not a `getty-bun: ` line. (Not

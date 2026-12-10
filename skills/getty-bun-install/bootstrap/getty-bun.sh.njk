@@ -1241,7 +1241,13 @@ unset BUN_OPTIONS BUN_INSPECT_PRELOAD BUN_INSPECT BUN_INSPECT_CONNECT_TO NODE_PA
 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 export BUN_RUNTIME_TRANSPILER_CACHE_PATH
 
-_u=$(uname -sm 2>/dev/null) || fail "uname failed"
+# Git for Windows' usr\bin\bash.exe started without a login shell (no -l, not through the
+# bin\bash.exe wrapper) has no /usr/bin on PATH, so there is no uname (k98).
+_u=$(uname -sm 2>/dev/null) || {
+  command -v uname >/dev/null 2>&1 ||
+    fail "uname not found on PATH; under Git Bash start bin\\bash.exe or bash -l (usr\\bin\\bash.exe without a login shell has no /usr/bin on PATH)"
+  fail "uname failed"
+}
 os=${_u%% *}
 mach=${_u##* }
 case $os in

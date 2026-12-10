@@ -1,13 +1,19 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.sh: when Git's usr/bin is missing from PATH under Git Bash
+    (usr\bin\bash.exe started without a login shell), the line says "uname
+    not found on PATH" and to start bin\bash.exe or bash -l, instead of only
+    "uname failed". The bootstrap README lists the limit; consumers re-render
+    their starters.
   - The Codex reference says what hook trust covers per version (from
     0.164.0 every plugin file, so each update asks for a new review) and
     that only the user grants it.
   - The Codex reference says to ship a lean plugin root from 0.164.0: Codex
-    hashes the whole root on every run of each hook (about 3 ms for a root
-    of the starters and a bundle, about 70 ms for 3 MB in 172 files), so
-    install only manifests, hooks files, skills, bootstrap/ and the bundle.
+    hashes the whole root on every run of each hook (about 3 ms more than a
+    near-empty root for the starters and a bundle, about 70 ms more for 3 MB
+    in 172 files), so install only manifests, hooks files, skills,
+    bootstrap/ and the bundle.
     Installation drops symlinks; from 0.164.0 one in the root hides the
     plugin's hooks from /hooks.
   - The Codex reference says never to set Codex's onFailure "block" on a Stop
