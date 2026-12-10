@@ -1,0 +1,23 @@
+---
+claimed_at: 2026-12-10T18:15:28Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T18:15:28Z
+created: 2026-12-10T06:47:57Z
+id: 98
+priority: low
+started: 2026-12-10T15:56:50Z
+status: done
+tags:
+- bootstrap
+- windows
+title: 'getty-bun.sh: ''uname failed'' gives no hint when Git''s usr/bin is missing
+  from PATH'
+updated: 2026-12-10T18:15:28Z
+---
+
+From the k86 reviews (2026-12-10). A non-login usr\bin\bash.exe started directly (not the bin\bash.exe wrapper, not -l) has no /usr/bin on PATH; getty-bun.sh then exits 1 with only 'getty-bun: uname failed' (bootstrap/getty-bun.sh ~1252), before forwarding to PowerShell. Executed on the Windows test machine. Fail-closed and correct, but bootstrap/README.md does not list it among the Git Bash limits, and the line names no cause. Whether a real host starts usr\bin\bash.exe that way is not checked (Claude Code 2.1.341's binary names the bin wrapper; CLAUDE_CODE_GIT_BASH_PATH could point elsewhere). Options: document the limit; or make the line say that uname was not found on PATH.
+
+Reviewed PASS round 2 by getty-bun-reviewer and getty-bun-windows-reviewer. Checks by the reviewer on the exact tree: bootstrap suite sh 402 pass/85 skip/0 fail; new files with BusyBox 30/0/0, against HEAD's starters 11 red as intended; SDK 1283/75/0; gate 47/0; pack 61 files; render-pin and render-template checks, dash/busybox/bash --posix -n, actionlint 1.7.12 clean. Not run: shellcheck (not installed), anything on Windows or macOS (no CI run; ci.yml needs a PR or workflow_dispatch).
+
+2026-12-10 18:15 Committed as 3598be9 on next-0.3.4b (local, not pushed). Windows and macOS not yet run in CI.
