@@ -4,6 +4,10 @@ Revision history for agent-bun-runtime
   - The Codex reference says what hook trust covers per version (from
     0.164.0 every plugin file, so each update asks for a new review) and
     that only the user grants it.
+  - getty-bun.sh: a HUP, INT or TERM while it extracts Bun ends the install
+    with its one line "getty-bun: stopped by a signal before Bun started";
+    the line went to /dev/null under dash and BusyBox sh, and under bash
+    for an INT. Exit 1 and the cleanup are unchanged.
 
 0.3.3     2026-12-10 02:48:40Z
   - Release 0.3.3, npm tag latest. The starters fix several install and
