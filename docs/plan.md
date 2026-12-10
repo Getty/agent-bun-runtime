@@ -30,7 +30,10 @@ plus the lock wait plus 270 s, [ADR 0016](adr/0016-distribution-unzip-fallback.m
 released as 0.3.1 (tag `v0.3.1`, on npm under `latest`). Release 0.3.2 (the exports
 `@getty/agent-bun-runtime/upgrade` and `@getty/agent-bun-runtime/upgrade-cli`, the daily
 upgrade of Claude Code, its plugins and skilletor, [upgrade.md](upgrade.md); the starters
-do not change) is released as 0.3.2 (tag `v0.3.2`, on npm under `latest`).
+do not change) is released as 0.3.2 (tag `v0.3.2`, on npm under `latest`). Release 0.3.3
+(starter fixes, per-target install staging, the Windows job object, `PreToolUse` add-context
+for Codex and Claude Code; see [Changes](../Changes)) is released as 0.3.3 (tag `v0.3.3`, on npm under
+`latest`).
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below

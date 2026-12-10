@@ -15,7 +15,7 @@ A plugin installs the consumer skills with skilletor, pinned to the release tag:
   "sources": {
     "agent-bun-runtime": {
       "git": "https://github.com/Getty/agent-bun-runtime",
-      "ref": "v0.3.2",
+      "ref": "v0.3.3",
       "path": "skills"
     }
   },
