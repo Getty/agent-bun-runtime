@@ -1126,10 +1126,16 @@ nothing; the starter then installs `windows-x64-baseline` under that target's ow
 lock. ARM64 fails as an unsupported target. (The `Add-Type` check and the ARM64 failure,
 simulated through `PROCESSOR_ARCHITECTURE`: executed, CI 45572032454; there the check
 chose `windows-x64`, logged as `target windows-x64` by both per-hook cost jobs after a
-fresh `ensure` (jobs 139060757366 and 139060757556). The illegal-instruction fallback:
-source-checked (`getty-bun.ps1:702-719`), a local run with pwsh 7 on Linux and a
-fixture probe that exits with that code, not in CI. A real CPU without AVX2: not
-checked.)
+fresh `ensure` (jobs 139060757366 and 139060757556). A real CPU without AVX2: executed
+on the Windows test machine, a Xeon E3-1235, under Windows PowerShell 5.1.26100 and pwsh
+7.6.11 in the 0.3.3 integration test (k89, 2026-12-09): `IsProcessorFeaturePresent(40)`
+answered false, `ensure` installed `windows-x64-baseline` and `run` ran it. Again with
+the 0.3.3 starters and an isolated `GETTY_HOME` (k89, 2026-12-10): feature 40 (AVX2)
+answered False and 39 (AVX) True under both, and `ensure` under 5.1 downloaded only the
+baseline archive, published `windows-x64-baseline` and built `job1-clr4.dll`, in 10.9 s. The
+illegal-instruction fallback: source-checked (`getty-bun.ps1:702-719`), a local run with
+pwsh 7 on Linux and a fixture probe that exits with that code, not in CI; on a real CPU
+that reports AVX2 and cannot run it: not checked.)
 
 **Fast path.** The starter takes the first slot that exists of `windows-x64`, then
 `windows-x64-baseline`, without detecting the CPU: `ready` runs it, `mismatch` fails
@@ -1208,16 +1214,23 @@ With neither slot present it prints
 on stderr and exits 0; it takes no lock and writes nothing, not even
 `.config\bunfig.toml`. It detects no CPU there: `Add-Type` compiles C# and would cost
 every hook that runs before the install, so the line names the first candidate,
-`windows-x64`, and its slot, which an install on a CPU without AVX2 replaces by
-`windows-x64-baseline` (`status` and the install still detect). (Executed, CI
+`windows-x64`, and its slot, whatever the CPU. On a CPU without AVX2 that slot never
+appears: the install there publishes `windows-x64-baseline`, and `status` and the
+install name that target, since they detect. (Executed, CI
 46035250753, the Windows PowerShell 5.1 and pwsh 7 scenario legs,
 `bootstrap/test/run-ready.test.ts`: with no slot the line, exit 0, empty stdout, no
 request and no `GETTY_HOME` afterwards, also while another process holds the install
 lock; a ready slot runs as `run` with the same streams, exit code and arguments; a
 `mismatch` slot, a relative `GETTY_HOME`, ARM64 simulated through
 `PROCESSOR_ARCHITECTURE` and no entry argument fail with exit 1 and one line. The line
-names `windows-x64` there because the runner's CPU has AVX2; a CPU without it: not
-checked.)
+names `windows-x64` there because the runner's CPU has AVX2. On the Windows test
+machine, whose CPU has no AVX2, `run-ready` before the install exited 0 with the line
+naming the `...\1.4.5\windows-x64` slot and left no `GETTY_HOME`, `status` then reported
+`windows-x64-baseline` as `missing`, and `ensure` installed `windows-x64-baseline`
+(executed, k89, 2026-12-10, Windows PowerShell 5.1.26100, the 0.3.3 starters, an
+isolated `GETTY_HOME`). The two slot-missing rows of `run-ready.test.ts`, which expect
+`windows-x64` on Windows since k86, passed on that machine under `powershell` and
+`pwsh`, where they had failed before (executed, k86, `fa31546`).)
 
 **`run-mcp`: not on Windows.** `getty-bun.ps1` knows the command and fails with one
 `getty-bun: ` line naming `k13` and exit 1, with or without an entry, before it reads the
@@ -1426,10 +1439,12 @@ cannot load). The `1` in the name changes with the class's source.
   0.9 s (the build alone 0.4 to 1.1 s); the Windows reviewer's first three rounds with
   a fresh build under pwsh 7 took about 17 to 18 s, 11 s and 11 s, so expect up to about
   18 s there. Earlier runs on the same machine took 2 to 9 s
-  under 5.1 and up to 11 to 14 s under pwsh 7. On the install path that time comes on top
-  of the install. After a Defender signature update a rescan on the first load may come
-  back, in whichever call loads the DLL first, a `run` unless an `ensure` comes first
-  (not checked).
+  under 5.1 and up to 11 to 14 s under pwsh 7; in the 0.3.3 integration test (k89, same
+  machine and versions, 2026-12-09) an `ensure` that built the DLL for a slot an older
+  starter had installed took 1.4 s (5.1) and 2.8 s (pwsh 7). On the install path that
+  time comes on top of the install. After a Defender signature update a rescan on the
+  first load may come back, in whichever call loads the DLL first, a `run` unless an
+  `ensure` comes first (not checked).
 - **Temporary file, then rename.** The build writes `job1-clr<N>.dll.<pid>.tmp` and
   renames it, so a partly written DLL never carries the name; of two concurrent builds one
   rename wins and the other drops its file. A build that is killed (a host timeout) leaves
@@ -1476,13 +1491,56 @@ after the change, and with PowerShell ended by its PID the child kept running wh
 `bun.exe` went. In the Windows reviewer's run on the same machine (2026-12-09, through
 ssh) a `spawn(..., {detached: true, stdio: "ignore"})` child, Bun or `PING.EXE`, was gone
 after a normal end of the starter, at `651ce5c` too, likely ended with the ssh session's
-own job; with `bun.exe` run directly, without the starter, it survived. Under a real host
-(Claude Code, Codex, which may put PowerShell into a job of their own): not checked.
+own job; with `bun.exe` run directly, without the starter, it survived. Under real
+Claude Code 2.1.340 in `claude -p` (the 0.3.3 integration test, k89, 2026-12-09, the
+Windows test machine) a child started with `node:child_process` (`detached`, `unref()`)
+or with `Bun.spawn` (`detached`) ran to its own end after the normal end of the hook,
+through the polyglot under Git Bash (Windows PowerShell 5.1.26100) and through the exec
+form of `powershell.exe` (5.1.26100) and of `pwsh.exe` (7.6.11), with the 0.3.3 candidate
+as with v0.3.2. An interactive Claude Code session: not checked. Codex on Windows clears
+its own job's `KILL_ON_JOB_CLOSE` after a normal end of the hook, so detached children
+may outlive it (source-checked, openai/codex `3f65e9f`,
+`codex-rs/hooks/src/engine/command_runner.rs:343-348`,
+`codex-rs/utils/pty/src/win/job.rs:246-258`; not executed).
 
 Limits: `bun.exe` joins the job a few milliseconds after it started
 (`System.Diagnostics.Process` cannot start it suspended), so a kill inside that window
-leaves it running. Through the Git Bash forwarding Bun is bound to PowerShell, not to the
-shell: see the NUL-stdin limit below.
+leaves it running. The job binds Bun to the starter's own PowerShell process, nothing
+above it: its only handle lives in that PowerShell (`getty-bun.ps1:816-828`, `:877`).
+Through the polyglot's batch side (`cmd /c getty-bun.cmd`) or through Git Bash, both of
+which start Windows PowerShell 5.1 (`getty-bun.cmd:9`; `getty-bun.sh`
+`forward_to_powershell`), PowerShell is a child of the outer shell. Windows ends no
+children with their parent, so a kill of the outer shell's PID leaves PowerShell running,
+and with it the job's handle and `bun.exe`; the job ends Bun only when a kill reaches the
+starter's PowerShell, as when the host started `powershell.exe -File` itself (an exec
+form) and ends it by its PID. Executed on the Windows test machine under Windows
+PowerShell 5.1.26100: in the 0.3.3 integration test (k89, 2026-12-09) a kill of the
+outer shell's PID through `cmd /c` and through Git Bash left `bun.exe` running, with the
+0.3.3 candidate as with v0.3.2; after a kill of PowerShell's own PID `bun.exe` was gone
+when checked with the 0.3.3 candidate and still ran with v0.3.2. Repeated with the 0.3.3
+starters and a sleeping entry (k89, 2026-12-10): `cmd /d /c getty-bun.cmd run entry.js`
+ran as `cmd`, `powershell`, `bun`; `Stop-Process -Force` (`TerminateProcess`) of `cmd`'s
+PID left `powershell` and `bun.exe` running, `powershell`'s parent still the dead `cmd`'s
+PID. `C:\Program Files\Git\bin\bash.exe -c '. "<root>/bootstrap/getty-bun.cmd" run entry.js'` with
+stdin a pipe (the forwarding's `exec` path) ran as `bash.exe` (Git's `bin` wrapper),
+`bash.exe`, `sh.exe` (left by the `exec` in `getty-bun.sh`), `powershell`, `bun`; a kill
+of the wrapper's PID left `powershell` and `bun.exe` running. In both, a kill of
+PowerShell's PID then ended `bun.exe` within 0.1 s (72 and 67 ms).
+
+In both documented consumer wirings a shell the host started sits above the starter's
+PowerShell (Claude Code: the polyglot in shell form; Codex: `commandWindows`), and both
+hosts end the whole tree themselves on a hook timeout. Claude Code 2.1.340 in `claude -p`
+did, `bun.exe` included, with either starter, through the polyglot under Git Bash and
+through both exec forms (executed, the 0.3.3 integration test, k89, 2026-12-09; an
+interactive session: not checked). Codex runs `commandWindows` through its session shell
+(`-NoProfile -Command`, or `cmd /C`), never in an exec form (skill
+`getty-bun-integration`, `references/codex.md`), starts that shell suspended in a job of
+its own with `KILL_ON_JOB_CLOSE | BREAKAWAY_OK` (`command_runner.rs:287-291`,
+`job.rs:72-81` and `:201-230`) and on a timeout terminates that whole job (`job.rs:261-277`,
+else `taskkill /T /F`, `command_runner.rs:394-418`; added by "Terminate timed-out hook
+process trees (#37527)", 2026-08-08) (source-checked, openai/codex `3f65e9f`; not
+executed). So the job matters for an exec form or for a direct kill of the starter's
+PowerShell. The Git Bash forwarding's empty-pipe path: see the NUL-stdin limit below.
 
 **Git Bash, MSYS2 and Cygwin.** Under a `uname -s` of `MINGW*`, `MSYS*`, `CYGWIN*` or
 `*_NT-*`, `getty-bun.sh` forwards every call to the `getty-bun.ps1` next to it
@@ -1587,8 +1645,12 @@ shell's PID ends only the shell, and PowerShell and Bun keep running (local
 check on Linux with a fake PowerShell, which shows it for PowerShell only; on Git Bash:
 not checked; k13). This remains a limit: the job object of "Bun ends with the starter"
 binds Bun to PowerShell, which the shell's end does not reach, and `getty-bun.sh` does not
-change it. Whether a kill of the shell's PID on the `exec` path reaches PowerShell: not
-checked. Before the rule, such a hang could leave `bun.exe` behind (executed:
+change it. On the `exec` path a kill of the outer `bin\bash.exe`'s PID
+(`TerminateProcess`) left PowerShell and `bun.exe` running too (executed, k89,
+2026-12-10, Windows PowerShell 5.1.26100; "Bun ends with the starter", limits); the
+same kill in the 0.3.3 integration test (k89, 2026-12-09) did not record which path it
+took. A kill of the `sh.exe` that the `exec` leaves, through MSYS `kill`: not checked.
+Before the rule, such a hang could leave `bun.exe` behind (executed:
 the runner terminated an orphaned bash, powershell and bun at the end of each of the
 three Windows test jobs of CI 45579886904; k13). A pipe with data through
 `bin\bash.exe` passes (executed, CI 45579886904). For Claude Code the windows-developer
@@ -1609,8 +1671,17 @@ values the user set.
 `getty-bun.cmd` ([ADR 0010](../docs/adr/0010-claude-code-on-windows-cmd-polyglot.md))
 serves Claude Code hooks in shell form, whose one line has to start under `sh -c` on Linux
 and macOS, under Git Bash on Windows and under PowerShell on Windows without Git Bash.
-It holds no pin and selects no version, so the template copies it unchanged; it must sit
-next to `getty-bun.sh` and `getty-bun.ps1`. Pure ASCII, LF line endings.
+(Claude Code 2.1.340 in `claude -p` ran shell-form hooks through Git Bash on the Windows
+test machine: executed, the 0.3.3 integration test, k89, 2026-12-09; an interactive
+session: not checked. Its record lists the process tree bash, sh, powershell, bun, with
+one bash; whether that was Git's `bin\bash.exe` wrapper is not recorded. The line run by
+hand under the wrapper showed two `bash.exe` above `sh.exe` ("Bun ends with the
+starter", limits). The Claude Code 2.1.341 binary carries `C:\Program Files\Git\bin\bash.exe`
+and its `Program Files (x86)` counterpart as built-in Git Bash candidates, Git's
+`bin\bash.exe` wrapper rather than `usr\bin\bash.exe`: source-checked by a string search
+of the binary, not executed.) It holds no pin and selects no version, so the template
+copies it unchanged; it must sit next to `getty-bun.sh` and `getty-bun.ps1`. Pure ASCII,
+LF line endings.
 
 The hook line, shell form (no `args`):
 

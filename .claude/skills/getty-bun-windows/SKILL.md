@@ -89,7 +89,11 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   object with `KILL_ON_JOB_CLOSE | SILENT_BREAKAWAY_OK` whose only handle PowerShell
   holds, so a kill of PowerShell by PID ends Bun; Bun's own children stay out of that
   job (whether they outlive the hook depends on other jobs, e.g. an ssh session's: mixed
-  on the Windows test machine, under real hosts not checked). The C# is compiled once per CLR into
+  on the Windows test machine; under real Claude Code 2.1.340 in `claude -p` detached
+  children outlived the normal hook end, executed in the 0.3.3 integration test, k89,
+  2026-12-09, interactive session not checked; Codex clears its job's
+  `KILL_ON_JOB_CLOSE` after a normal end, source-checked, not executed). The C# is
+  compiled once per CLR into
   `<GETTY_HOME>\cache\getty-bun\job1-clr<N>.dll` by `ensure` (also on a ready slot) and
   after any install, never by `run` or `run-ready`, which only load it (`UnsafeLoadFrom`,
   inline, a type literal: never `Add-Type` per hook, never a function returning the type,
@@ -103,8 +107,19 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   `bootstrap/test/job-object.test.ts`; per `run` +2/+3 ms without the DLL, -15/+23 ms with
   it; `ensure` with the build and the load 2.5 to 3.1 s (5.1) and up to about 18 s (pwsh 7:
   2.7 to 8.4 s, the Windows reviewer's first three rounds about 17 to 18, 11 and 11 s)
-  once, against 1.8 and 0.9 s (earlier builds 2 to 14 s). Limits: a kill in the milliseconds before the bind; the Git Bash
-  forwarding's empty-pipe path, where a kill of bash's PID never reaches PowerShell.
+  once, against 1.8 and 0.9 s (earlier builds 2 to 14 s; the 0.3.3 integration test,
+  k89, building for an older starter's slot: 1.4 and 2.8 s). Limits: a kill in the
+  milliseconds before the bind; a kill of a process above the starter's PowerShell:
+  Windows ends no children with their parent, so through `cmd /c getty-bun.cmd` or Git
+  Bash (both start 5.1) a kill of the outer shell's PID leaves PowerShell, the job's
+  only handle and `bun.exe` running (executed, 5.1.26100: k89's 0.3.3 integration test,
+  2026-12-09, 0.3.3 and v0.3.2 alike; again 2026-12-10 through `cmd /d /c` and Git
+  Bash's `exec` path, a kill of PowerShell's PID then ending `bun.exe` within 0.1 s).
+  Both documented wirings put a host-started shell above the starter's PowerShell, and
+  both hosts end the tree on a hook timeout: Claude Code 2.1.340 in `claude -p`
+  (executed, k89, 2026-12-09; interactive session not checked), Codex through its own
+  job, else `taskkill /T /F` (source-checked, openai/codex `3f65e9f`, not executed). So
+  the job matters for an exec form or a direct kill of the starter's PowerShell.
   README, Windows starter, "Bun ends with the starter".
 - Exit codes: an entry's code on Windows is 0-255, since Bun 1.4.5 exits with the low
   byte itself (executed, CI 45589361806; README, "Limit: exit codes through Git Bash").
@@ -200,8 +215,13 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
   (`-1073741795`) publishes nothing; then install `windows-x64-baseline` under its own
   lock, as Bun's `install.ps1` does. The `Add-Type` check: executed, CI 45572032454
   (it chose `windows-x64`). The fallback: source-checked (`getty-bun.ps1:692-709`), a
-  local run with pwsh 7 on Linux and a fixture probe, not in CI. A CPU without AVX2:
-  not checked.
+  local run with pwsh 7 on Linux and a fixture probe, not in CI; on real hardware not
+  checked. A CPU without AVX2 (Xeon E3-1235, the Windows test machine, 5.1.26100 and
+  pwsh 7.6.11, the 0.3.3 integration test, k89, 2026-12-09): `windows-x64-baseline`
+  installed and run, executed. There `run-ready` before the install named the
+  `windows-x64` slot, by design, with exit 0 and no `GETTY_HOME` (executed, k89,
+  2026-12-10, 5.1.26100; the k86 rows of `run-ready.test.ts`; README, Windows starter,
+  `run-ready`).
 - Fast path: the first slot that exists of `windows-x64`, then `windows-x64-baseline`,
   without CPU detection; a mismatching `windows-x64` slot fails closed and is never
   skipped. A profile moved to a CPU without AVX2 keeps its `windows-x64` slot (README).

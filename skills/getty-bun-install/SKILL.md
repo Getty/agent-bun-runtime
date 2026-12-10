@@ -159,7 +159,12 @@ showed a `-` followed by another argument failing with exit 1 from all three hoo
 shells (the batch part starts Windows PowerShell 5.1). On macOS (`macos-15` and
 `macos-15-intel`, CI 46035250753) the line passed under the system `/bin/sh`, `/bin/bash` 3.2
 and zsh; dash there fails with one `getty-bun: ` line, since macOS has no `/proc` for the
-bash re-run. Not checked: how Claude Code hands the line to PowerShell and substitutes
+bash re-run. Under Claude Code 2.1.340 in `claude -p` on Windows with Git Bash a
+shell-form hook ran through the polyglot as bash, `sh`, PowerShell, Bun (executed, the
+Windows test machine, 2026-12-09, card `agent-bun-runtime k89`; what the host ends on a
+hook timeout and which children outlive the hook: skill `getty-bun-integration`,
+[dependencies-and-execution.md](../getty-bun-integration/references/dependencies-and-execution.md),
+"Detached long-lived child processes"). Not checked: an interactive session, how Claude Code hands the line to PowerShell and substitutes
 `${CLAUDE_PLUGIN_ROOT}` there, and the cost on a real Windows desktop (one more PowerShell start per hook, about 720 ms
 measured by windows-developer for probe q6; a measurement card at the windows-developer
 hub).
@@ -256,8 +261,10 @@ forwarding), not run under a real host (the hub checks it); the host facts are
 hub-observed (agent-developer and agent-irc K9, 2026-11-27, Claude Code 2.1.332, Codex 0.148.0; details in
 [claude-code.md](../getty-bun-integration/references/claude-code.md)).
 
-The hook lines are source-checked against the hosts, not executed under them by this
-project yet; the starters themselves are executed in agent-bun-runtime CI.
+The hook lines are source-checked against the hosts. On Windows, the polyglot line ran
+under Claude Code 2.1.340 in `claude -p` with Git Bash (above, card
+`agent-bun-runtime k89`); the Codex `commandWindows` line under a real Codex on Windows:
+not checked. The starters themselves are executed in agent-bun-runtime CI.
 
 **Timeout.** Set `timeout` explicitly on every starter hook; on every hook that may
 install (`run`, `ensure`) above the lock wait

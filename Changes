@@ -11,6 +11,9 @@ Revision history for agent-bun-runtime
   - The bootstrap README, the locking reference and the getty-bun skill say
     when a stage of an aborted install stays and that it is safe to delete
     by hand.
+  - The bootstrap README and skills say the Windows job ends Bun only through
+    the starter's own PowerShell, and record Claude Code on Windows running
+    the polyglot under Git Bash, and the target a CPU without AVX2 gets.
 
 0.3.3     2026-12-10 02:48:40Z
   - Release 0.3.3, npm tag latest. The starters fix several install and
