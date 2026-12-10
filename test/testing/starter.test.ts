@@ -10,6 +10,9 @@ import { cleanupAll, readySlot, sandbox, starter, starterCmd, starterKind, statu
 afterEach(cleanupAll);
 const ROOT = join(import.meta.dir, "..", "..");
 const IS_WIN = process.platform === "win32";
+// Rows that launch the real starter (PowerShell, then Bun) get this instead of bun:test's 5 s: on
+// a slow Windows host without AVX2 they took 2-9.4 s each, the slowest being the second `run` row.
+const STARTER_TEST_MS = 60_000;
 
 describe("starterKind and starterCmd", () => {
   test("the environment variable selects the shell, read at the call; a wrong value throws", () => {
@@ -32,7 +35,7 @@ describe("the starter in a sandbox", () => {
     expect(s.state).toBe("missing");
     expect(s.slot!.startsWith(sb.home)).toBe(true);
     expect(existsSync(s.slot!)).toBe(false);
-  });
+  }, STARTER_TEST_MS);
 
   test("readySlot makes the slot ready without a download; bin/bun is this Bun", async () => {
     const sb = await sandbox({ root: ROOT });
@@ -42,7 +45,7 @@ describe("the starter in a sandbox", () => {
     const exe = join(slot, "bin", IS_WIN ? "bun.exe" : "bun");
     if (!IS_WIN) expect(lstatSync(exe).isSymbolicLink()).toBe(true);
     expect(JSON.parse(readFileSync(join(slot, "receipt.json"), "utf8"))).toMatchObject({ target: (await status(sb)).target });
-  });
+  }, STARTER_TEST_MS);
 
   test("run executes an entry on the ready slot's Bun, with the sandbox's HOME, from the sandbox's cwd", async () => {
     const sb = await sandbox({ root: ROOT });
@@ -50,7 +53,7 @@ describe("the starter in a sandbox", () => {
     const r = await starter(sb, ["run", "test/fixtures/testing/probe.ts", "a b", "-x"]);
     expect(r.code).toBe(0);
     expect(JSON.parse(r.out)).toEqual({ args: ["a b", "-x"], home: sb.userHome, gettyHome: sb.home, cwd: sb.cwd, keep: null });
-  });
+  }, STARTER_TEST_MS);
 
   test("an env value of null removes the variable for one call", async () => {
     const sb = await sandbox({ root: ROOT, extraEnv: { KEEP_ME: "1" } });
@@ -58,7 +61,7 @@ describe("the starter in a sandbox", () => {
     const probe = (o?: Parameters<typeof starter>[2]) => starter(sb, ["run", "test/fixtures/testing/probe.ts"], o);
     expect(JSON.parse((await probe()).out).keep).toBe("1");
     expect(JSON.parse((await probe({ env: { KEEP_ME: null } })).out).keep).toBeNull();
-  });
+  }, STARTER_TEST_MS);
 
   // a sh script as the fake starter: not run on Windows, where the kind is PowerShell
   test.skipIf(IS_WIN)("a starter that exits 2 is an error of the test, except on run, whose code is the entry's", async () => {
@@ -70,5 +73,5 @@ describe("the starter in a sandbox", () => {
     await expect(starter(sbFake, ["status"], { kind: "sh" })).rejects.toThrow(/exited 2 \(a starter never exits 2\)/);
     expect((await starter(sbFake, ["run", "x.ts"], { kind: "sh" })).code).toBe(2);
     expect((await starter(sb, ["run"])).code).toBe(1); // no entry: one getty-bun line, exit 1
-  });
+  }, STARTER_TEST_MS);
 });

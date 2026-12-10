@@ -10,8 +10,10 @@ agent-bun-runtime `src/claude-code.ts`. **Executed** through payloads loadguard 
 on Claude Code 2.1.283, which the codec's fixtures reuse, and for `PreCompact` and
 `PostToolBatch` with hand-written hooks (not the codec) under Claude Code 2.1.332 in `-p`
 against an isolated home, Linux x64, 2026-11-30 (agent-bun-runtime k75). A starter has
-run under real Claude Code once: agent-irc's live check K9 (hub-observed, Claude Code
-2.1.332, Linux x64) started agent-irc's MCP server through the 0.1.0 starter. No real
+run under real Claude Code in agent-irc's live check K9 (hub-observed, Claude Code
+2.1.332, Linux x64), which started agent-irc's MCP server through the 0.1.0 starter, and
+on Windows in `claude -p` (Claude Code 2.1.340, card `agent-bun-runtime k89`; "Windows:
+the dot-sourced polyglot", Evidence). No real
 Claude Code has run the codec, a codec hook from agent-bun-runtime or `run-mcp`. Read
 [contract.md](contract.md) for the declaration and the starter interface, [sdk.md](sdk.md)
 for the entry.
@@ -329,7 +331,7 @@ Bash is not installed (`"shell": "powershell"` selects it explicitly). So the li
 |---|---|---|
 | Linux, macOS | `sh -c` | the polyglot's shell part `exec`s `sh getty-bun.sh`; Bun runs under the hook shell's PID |
 | Linux with dash as `/bin/sh` (Debian, Ubuntu) | `sh -c`, then `bash` | dash's `.` drops the arguments; the polyglot reads its shell's command line from `/proc/$$/cmdline` and runs the same line once more under `bash`, then as above. Needs `/proc`, `bash`, `xargs` and the polyglot call first in the line; otherwise exit 1 with one `getty-bun: ` line |
-| Windows with Git Bash | Git Bash `sh` (bash) | shell part, `getty-bun.sh`, which forwards to `getty-bun.ps1` (forwarding executed in CI, scenario 11; under Claude Code not checked) |
+| Windows with Git Bash | Git Bash `sh` (bash) | shell part, `getty-bun.sh`, which forwards to `getty-bun.ps1` (forwarding executed in CI, scenario 11; under Claude Code 2.1.340 in `claude -p` executed, see Evidence) |
 | Windows without Git Bash | PowerShell | PowerShell's `.` runs the `.cmd` through `cmd.exe`; its batch part runs `getty-bun.ps1` under Windows PowerShell 5.1 by absolute path with the Codex `commandWindows` flags and exits with its code |
 
 - **Cost.** Without Git Bash a hook pays one PowerShell start more than Codex's
@@ -391,6 +393,17 @@ Evidence:
 - **Executed by windows-developer** (Claude Code 2.1.287): a dot-sourced `.cmd`
   polyglot of this kind starts in shell form (probes q6, r6); not this file, and not its
   Linux side.
+- **Executed under Claude Code 2.1.340 in `claude -p` on Windows with Git Bash** (the
+  Windows test machine, 2026-12-09, card `agent-bun-runtime k89`): a shell-form hook
+  through this polyglot ran as bash, `sh`, PowerShell, Bun, the forwarding starting
+  Windows PowerShell 5.1.26100, with the 0.3.3 starter as with 0.3.2. What the host
+  ended on a hook timeout and which detached children outlived a normal end:
+  [dependencies-and-execution.md](dependencies-and-execution.md), "Detached long-lived
+  child processes". An interactive session: not checked. Details: agent-bun-runtime
+  `bootstrap/README.md`, "Polyglot" and "Bun ends with the starter (k13)".
+- **Source-checked** (a string search of the Claude Code 2.1.341 binary, not executed):
+  its built-in Git Bash candidates are `C:\Program Files\Git\bin\bash.exe` and the
+  `Program Files (x86)` counterpart, Git's `bin\bash.exe` wrapper.
 - **Not checked:** that Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` into the line
   before PowerShell parses it (else PowerShell reads its own, empty variable and the line
   exits 0 as above); how Claude Code hands the line to PowerShell; the exit tail under a
@@ -510,8 +523,9 @@ Code, the hub's live probe follows):
   2.1.287); `getty-bun.ps1 run-mcp` fails with one `getty-bun: ` line, exit 1 (executed,
   CI 46055182446 on `windows-latest` under `powershell` and `pwsh`). A plugin
   keeps its server off on Windows (agent-irc keeps its `mcpoff` launcher there); a Windows
-  MCP launcher and a job object that ends Bun with its host are later (agent-bun-runtime
-  `k13`).
+  MCP launcher is later (agent-bun-runtime `k13`). The job object that ends Bun with the
+  starter's PowerShell shipped in 0.3.3 ([paths-platforms.md](paths-platforms.md),
+  "Quoting and process start").
 
 ## Optional repair hint
 

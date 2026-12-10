@@ -1,6 +1,6 @@
 # Integration verification
 
-Use this to verify an implementation. agent-bun-runtime verifies the starters and the SDK in its own CI gates (below); no consumer integration and no host run (Codex, Claude Code) is recorded here. Select the cases material to the claimed environments and record concrete evidence.
+Use this to verify an implementation. agent-bun-runtime verifies the starters and the SDK in its own CI gates (below); no consumer integration is recorded here; host runs on Windows outside the gates: below. Select the cases material to the claimed environments and record concrete evidence.
 
 ## Establish the test subject
 
@@ -19,7 +19,7 @@ The starters are verified in agent-bun-runtime, not in each consumer. The gate p
 
 These gates prove the codecs against recorded or source-derived payloads, not against a host.
 
-Outside the gates, not checked: any host (Codex, Claude Code); a Windows desktop (Defender real-time protection on, an OEM code page, a proxy, AppLocker or WDAC, Constrained Language Mode); a CPU without AVX2; WSL, musl; a Mac desktop and a Rosetta 2 shell (the CI runners `macos-15`, arm64, and `macos-15-intel`, x64, ran the scenario suite, the gate and the per-hook cost in agent-bun-runtime CI 46035250753 (pre-rebase `8fc6133`, now `f814faa` on main), and the SDK tests on `macos-15`); the wget download path in CI; hook cost on `linux-aarch64`.
+Outside the gates, executed on Windows and not gated (the Windows test machine, a Xeon E3-1235, Windows PowerShell 5.1.26100 and pwsh 7.6.11, 2026-12-09 and 2026-12-10, card `agent-bun-runtime k89`): Claude Code 2.1.340 in `claude -p`, running the starters through the polyglot under Git Bash and through the exec forms of `powershell.exe` and `pwsh.exe` ([dependencies-and-execution.md](dependencies-and-execution.md), "Detached long-lived child processes"); a CPU without AVX2, where `windows-x64-baseline` installed and ran ([paths-platforms.md](paths-platforms.md), "Select a real release artifact"). On Windows outside the gates, not checked: Codex; an interactive Claude Code session; a Windows desktop (Defender real-time protection on, an OEM code page, a proxy, AppLocker or WDAC, Constrained Language Mode). Elsewhere outside the gates, not checked: a CPU without AVX2 on Linux; WSL, musl; a Mac desktop and a Rosetta 2 shell (the CI runners `macos-15`, arm64, and `macos-15-intel`, x64, ran the scenario suite, the gate and the per-hook cost in agent-bun-runtime CI 46035250753 (pre-rebase `8fc6133`, now `f814faa` on main), and the SDK tests on `macos-15`); the wget download path in CI; hook cost on `linux-aarch64`. Host runs on Linux and macOS are not recorded in this file.
 
 ## Consumer behavior
 
@@ -45,7 +45,7 @@ Outside the gates, not checked: any host (Codex, Claude Code); a Windows desktop
 | Paths and protocols | Spaces and non-ASCII characters in `GETTY_HOME` and the consumer root; under Codex also a plugin root with `"`, `$` or `` ` `` (textual `${PLUGIN_ROOT}` substitution, [codex.md](codex.md)); stdout byte for byte (UTF-8); the starter never exits 2 for its own failures; the entry's exit code passes through unchanged, 2 included, and stays within 0–255; every argument after `<entry>` the plugin passes, those beginning with `-` included, reaches the entry byte for byte through each starter path it uses (from 0.2.0), except a lone `--` as the first argument, which Bun consumes, a lone `-` or an argument beginning with `-:` on Windows, which PowerShell's `-File` can reject, `--%` or a `-` argument containing a blank through the polyglot from a PowerShell hook shell, which arrive lost or split, and an empty argument where a PowerShell session writes the native call (the polyglot under PowerShell, a `commandWindows` line in Windows PowerShell 5.1) ([contract.md](contract.md), "Entry arguments pass through unchanged (from 0.2.0)"). |
 | Version update A to B | B installs beside A on the first call after update; another consumer pinned to A keeps A. |
 | Rollback | The previous plugin release runs on its still-present slot. |
-| Host trust/activation | Changed hooks obey native review; Codex re-review after a changed bundled script observed; active definitions verified. |
+| Host trust/activation | Changed hooks obey native review; under Codex from 0.164.0 a plugin update with any changed file asks for re-review (up to 0.163.x only a changed hook definition does, [codex.md](codex.md)); active definitions verified. |
 | Consumer uninstall | Only consumer-owned state is removed; shared runtimes remain. |
 | Dependency install (later, phase 5 only) | Missing lockfile rejected before frozen install; failed setup publishes no binding; the previous release stays usable. |
 

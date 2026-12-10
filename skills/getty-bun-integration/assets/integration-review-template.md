@@ -37,7 +37,7 @@ Contract version 1 (`gettyBun.contractVersion`), agent-bun-runtime release: ____
 | Setup skill for repair and diagnosis | | |
 | Side-by-side update; rollback by previous plugin release | | |
 | Shared runtime survives consumer removal | | |
-| Host review/activation observed (Codex re-review after changed bundled script) | | |
+| Host review/activation observed (Codex re-review after an update: from 0.164.0 any changed plugin file, up to 0.163.x a changed hook definition) | | |
 | Dependency install, consumer lock, binding (later, phase 5 only) | | |
 
 ## Checks performed

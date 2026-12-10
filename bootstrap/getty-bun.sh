@@ -1056,7 +1056,10 @@ install_locked() {
 
   check_members
   mkdir -p -- "$stage/slot/bin" 2>/dev/null || fail "cannot create $stage/slot/bin"
-  extract_member </dev/null 2>/dev/null >"$stage/slot/bin/bun" 9>&- ||
+  # The redirections go on a subshell, which takes them in the child: on a function call
+  # they stay on this shell while it waits, and dash and BusyBox sh (bash for INT) run a
+  # signal's trap there, so its one line went to /dev/null (k88).
+  (extract_member) </dev/null 2>/dev/null >"$stage/slot/bin/bun" 9>&- ||
     fail "cannot extract $pin_member from $url ($unzipper failed)"
   chmod 755 "$stage/slot/bin/bun" 2>/dev/null || fail "cannot chmod $stage/slot/bin/bun"
 

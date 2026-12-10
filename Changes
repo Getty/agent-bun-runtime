@@ -1,6 +1,19 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - The Codex reference says what hook trust covers per version (from
+    0.164.0 every plugin file, so each update asks for a new review) and
+    that only the user grants it.
+  - getty-bun.sh: a HUP, INT or TERM while it extracts Bun ends the install
+    with its one line "getty-bun: stopped by a signal before Bun started";
+    the line went to /dev/null under dash and BusyBox sh, and under bash
+    for an INT. Exit 1 and the cleanup are unchanged.
+  - The bootstrap README, the locking reference and the getty-bun skill say
+    when a stage of an aborted install stays and that it is safe to delete
+    by hand.
+  - The bootstrap README and skills say the Windows job ends Bun only through
+    the starter's own PowerShell, and record Claude Code on Windows running
+    the polyglot under Git Bash, and the target a CPU without AVX2 gets.
 
 0.3.3     2026-12-10 02:48:40Z
   - Release 0.3.3, npm tag latest. The starters fix several install and

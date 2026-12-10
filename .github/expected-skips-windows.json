@@ -43,6 +43,7 @@
     { "file": "bootstrap/test/distro-unzip.test.ts", "reason": "apt-family fallback of the sh starter" },
     { "file": "bootstrap/test/extractors.test.ts", "reason": "extractor probing by the sh starter" },
     { "file": "bootstrap/test/forwarding.test.ts", "reason": "Git Bash forwarding of getty-bun.sh is tested through POSIX shells and fakes" },
+    { "file": "bootstrap/test/signal-abort-line.test.ts", "reason": "getty-bun.sh forwards to getty-bun.ps1 under Git Bash before any install; the signal trap rows are POSIX" },
     { "file": "bootstrap/test/run-mcp.test.ts", "reason": "run-mcp through the PowerShell starter is only a clear failure (k13); the rows are POSIX" }
   ],
   "neverSkip": [

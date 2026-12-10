@@ -172,9 +172,11 @@ Source-checked, not executed:
 - **Start hooks** (`SessionStart`, `SubagentStart`): every non-zero exit, 2 included,
   fails the hook ("hook exited with code N"), and stdout and stderr are discarded, so the
   SDK's stderr line is not shown (`codex-rs/hooks/src/events/session_start.rs:316-330`).
-  The turn stops only when the hook is configured with `onFailure: "block"` and runs
-  synchronously (`codex-rs/hooks/src/events/common.rs:74-90`,
-  `codex-rs/hooks/src/engine/mod.rs:216-226`, `session_start.rs:345-348`). How the TUI
+  The turn stops only when the hook is configured with `onFailure: "block"` (Codex 0.173.0
+  or later; part of the definition hash, so adding it asks for a new review,
+  `discovery.rs:729-738` at `e238de1`) and runs synchronously
+  (`codex-rs/hooks/src/events/common.rs:74-90`, `codex-rs/hooks/src/engine/mod.rs:216-226`,
+  `session_start.rs:345-348`). How the TUI
   and `codex exec` report the failure is measured in phase 3a.
 - **`UserPromptSubmit`, `PreToolUse`, `PostToolUse`:** exit 2 with non-empty stderr blocks
   the prompt or the tool call, stderr trimmed as the reason
@@ -189,7 +191,8 @@ Source-checked, not executed:
   and `PostCompact` it is a plain failure (`compact.rs:318-325`). So `"closed"` only on
   entries that serve nothing but `PreToolUse` or `UserPromptSubmit`.
 - Exit 1 fails the hook and Codex goes on, unless the hook is configured with
-  `onFailure: "block"` and runs synchronously (`pre_tool_use.rs:285-305`, `common.rs:74-90`).
+  `onFailure: "block"` (0.173.0 or later) and runs synchronously
+  (`pre_tool_use.rs:285-305`, `common.rs:74-90`).
   An async hook (`"async": true`) can apply neither exit 2 nor a decision
   (`codex-rs/hooks/src/engine/mod.rs:199-214`).
 
@@ -357,20 +360,118 @@ the consumer's code.
 
 ## Review trust and activation
 
-Installing or enabling a plugin does not trust its hooks. Codex associates non-managed hook
-trust with the current definition's hash; new or changed definitions are skipped pending
-review in `/hooks`. [Review and trust hooks](https://learn.chatgpt.com/docs/hooks.md#review-and-trust-hooks)
-(documented, not executed)
+Installing or enabling a plugin does not trust its hooks. Codex keeps trust per hook under
+`hooks.state."<key>"` in the user's `config.toml`, the key being
+`<plugin>@<marketplace>:<hooks file>:<event>:<group>:<handler>`: `<event>` is the
+snake_case label (`user_prompt_submit`), `<group>` is the 0-based index into that event's
+array in the hooks file and `<handler>` the 0-based index into that group's `hooks`, so a
+group inserted before a hook shifts its key and leaves it `untrusted`. A hook without an
+entry is `untrusted` and does not run; one whose hash differs is `modified`, and what
+happens to it depends on the version (below).
+[Review and trust hooks](https://learn.chatgpt.com/docs/hooks.md#review-and-trust-hooks)
+(documented). Source-checked at openai/codex `3d2ee51` (`rust-v0.153.4`), paths under
+`codex-rs/`: `hooks/src/engine/discovery.rs:664-665`, `:713-718`, `:794-811`;
+`hooks/src/lib.rs:113-123`, `hooks/src/declarations.rs:35-37`,
+`plugin/src/plugin_id.rs:45-47`; and at `e238de1` (`rust-v0.175.0`):
+`hooks/src/lib.rs:106-136`, `hooks/src/engine/discovery.rs:637`, `:655`, `:849`.
 
-**A plugin update that changes a bundled script needs a new review even if the hook
-definition stays the same** (documented, not executed). What counts as a bundled script
-(the starter, the bundled entry, or both) is measured in phase 3a. Expect a re-review
-after every Bun pin bump (re-rendered starters) and every rebuilt entry, and say so in the
-consumer's `Changes`.
+**What the trust covers depends on the Codex version.**
 
-Prepare concrete files before a required review; never bypass it or mistake
-natural-language authorization for a persisted trust entry. After edits, use the client's
-supported reload flow and inspect the active definitions.
+- **Up to 0.163.x: the hook definition only.** `trusted_hash` is SHA-256 over the event,
+  the matcher and the handler: the command as written (on Windows `commandWindows`) with
+  `${PLUGIN_ROOT}` unexpanded, the timeout, `async`, `statusMessage` and a non-default
+  `additionalContextLimit` (at `3d2ee51`: `discovery.rs:513-517`, `:559-566`, `:766-791`;
+  `config/src/fingerprint.rs:50-62`). Neither key nor hash holds the plugin version, the
+  cache path or the files the command runs. A `modified` hook is skipped like an
+  `untrusted` one (`discovery.rs:713-718`).
+- **From 0.164.0 (released 2026-10-23; still so in 0.175.0 and on main `4a5f635`,
+  2026-12-10): the definition plus the plugin's contents.** `hooks/list` reports
+  `currentHash` as `<definition hash>/<content hash>`; the content hash is SHA-256 over
+  every file and directory name and every file's bytes under the plugin root, except
+  `__pycache__`, `.venv`, `*.pyc` and `*.egg-info`. It is stored as `trusted_hash` plus
+  `trusted_content_hash`; a differing definition or content hash makes the hook
+  `modified`. Only a hook without an entry is skipped: one with any entry stays in the
+  session, and Codex hashes the plugin root before each of its runs, inside the hook's
+  timeout. On a mismatch the hook's command does not start; the run fails with "plugin
+  contents changed; hook approval required" (the same text for a changed definition) and
+  Codex goes on, unless the hook has `onFailure: "block"` (from 0.173.0): then every run
+  applies the event's block, so the prompt or tool call is blocked or a start hook stops
+  the turn ([Exit codes in Codex](#exit-codes-in-codex)), until the user reviews the hook
+  again. An entry written by 0.163.x or older (`trusted_hash` alone) is carried over
+  once: the first check pins the contents it finds as a baseline in
+  `<CODEX_HOME>/.hook-trust/`. Source-checked at `e238de1`:
+  `hooks/src/engine/plugin_fingerprint.rs`, `plugin_trust.rs:27-115`,
+  `discovery.rs:293-311`, `:861-907`, `:956-958`, `command_runner.rs:230-248`,
+  `events/user_prompt_submit.rs:149-156`, `events/pre_tool_use.rs:227-229`,
+  `events/common.rs:75-89`, `engine/mod.rs:245-255`; `plugin_fingerprint.rs` is absent at
+  `rust-v0.163.0` and the same file at `rust-v0.164.0`, `rust-v0.175.0` and main.
+- **Symlinks and a lean root (from 0.164.0).** Installation copies regular files and
+  directories only and drops symlinks (`core-plugins/src/store.rs:736-760` at `e238de1`),
+  so a symlink or other non-regular entry arises only when something writes into the
+  installed root. It fails the fingerprint: the plugin's hooks disappear from `/hooks`
+  and cannot be reviewed (`discovery.rs:861-872`), and a hook with an earlier entry fails
+  at run time (source-checked). The whole root is hashed on every hook run, inside its
+  timeout, so keep it lean: no `node_modules`, fixtures or `.git` (the cost is not
+  measured).
+
+Executed on 2026-12-10, Linux x86_64, with codex-cli 0.153.4 and with 0.175.0
+(`npm install --prefix <tmp> @openai/codex@0.175.0`): isolated `HOME`, `CODEX_HOME` and
+`GETTY_HOME`; a local marketplace (`codex plugin marketplace add <dir>`, `codex plugin add
+probe@<marketplace>`) whose plugin has one `UserPromptSubmit` hook,
+`sh "${PLUGIN_ROOT}/bin/hook.sh"`, appending a marker line to a file; each turn
+`codex exec --json --skip-git-repo-check -s read-only "ping" < /dev/null` against a local
+mock Responses endpoint (a `model_providers` entry with a `127.0.0.1` `base_url`), on
+0.175.0 also `codex exec` without `--json` and a turn over `codex app-server`
+(`thread/start`, `turn/start`) for the hook's run status; trust read and granted through
+`codex app-server` as below. "Ran" means the marker line appeared.
+
+- 0.153.4: untrusted, skipped; granted, ran. Reinstalled at the same version with a changed
+  script, then as 0.1.1 (new cache directory) with another change: `currentHash`
+  unchanged, `trusted`, each new script ran without a review. A changed `timeout` turned
+  the hook `modified` and it was skipped.
+- 0.175.0: untrusted: no hook run reported, no marker, the turn answered. Granted, ran,
+  `config.toml` holding `trusted_hash` and `trusted_content_hash`. Reinstalled at the same
+  version with a changed script: same definition hash, new content hash, `modified`. The
+  next turn reported the hook started and then `failed` with "plugin contents changed;
+  hook approval required" (`hook/completed` over app-server; `codex exec` printed `hook:
+  UserPromptSubmit Failed` on stderr, its `--json` stream has no hook events); no marker,
+  the turn answered. Adding `onFailure: "block"` (new definition hash, `modified`): the
+  run was `blocked` with the same error, the turn completed without a model request or an
+  answer (`codex exec --json`: `turn.completed`, no `agent_message`, exit 0). Granted,
+  ran; the next changed script: `blocked` again. In a fresh `CODEX_HOME`, an entry with
+  `trusted_hash` alone (written by hand in the shape 0.153.4 writes) let the hook run and
+  pinned the baseline; the next changed script was `modified` and its run `failed` with
+  the same error.
+
+The documentation's "if a plugin update changes a bundled script, Codex requires a new
+review" ([plugin-bundled hooks](https://learn.chatgpt.com/docs/hooks.md#plugin-bundled-hooks))
+holds from 0.164.0, where any changed file counts, and not for 0.163.x and older.
+
+**For a consumer: expect a re-review after every plugin update.** On current Codex a Bun
+pin bump (re-rendered starters), a rebuilt entry, or a new manifest version alone (the
+manifest is a file under the root; source-checked) changes the plugin's contents. Until
+the user reviews the hooks again, each run fails with the trust error and Codex goes on
+without the hook; a hook with `onFailure: "block"` blocks its event on every run instead.
+Say so in the consumer's `Changes`. Only Codex 0.163.x and older keep the trust across such
+an update; there the consumer's own release review is the boundary for its scripts. Keep
+runtime writes out of the plugin root, which would turn the plugin's own hooks `modified`;
+getty-bun keeps its store in `GETTY_HOME`.
+
+**Granting trust.** The user grants it: `/hooks` in the CLI, **Review hooks** in the
+desktop app. `/hooks` writes the entry through the app-server: `hooks/list` returns each hook's
+`key`, `currentHash` and `trustStatus`; `config/batchWrite` with one edit, `keyPath`
+`hooks.state`, `mergeStrategy` `upsert`, value `{"<key>": {"trusted_hash":
+"<currentHash>"}}`, and `reloadUserConfig: true`, is the request `/hooks` sends
+(`tui/src/hooks_rpc.rs:58-92` at 0.153.4, `:64-98` at 0.175.0). The same request serves
+both version ranges: from 0.164.0 the app-server splits the combined `currentHash` into
+`trusted_hash` and `trusted_content_hash` (`app-server/src/config_manager_service.rs:455-485`
+at 0.175.0, `:475-505` on main). Source-checked; executed on 0.153.4 and 0.175.0 in the
+runs above (not run before, ran after). That route is for the user's own tooling. A plugin,
+its hooks and its setup skill never write `hooks.state` for their own hooks; only a test
+writes it programmatically, in its isolated `CODEX_HOME`. The entry is a persisted review
+decision, not `--dangerously-bypass-hook-trust`, and natural-language consent never stands
+in for it. After edits, use the client's supported reload flow and inspect the active
+definitions.
 
 ## Setup skill and onboarding
 
@@ -417,7 +518,8 @@ Phase 3a gate in agent-bun-runtime: real Codex (0.153.4 on the development machi
 isolated `HOME`, `CODEX_HOME` and `GETTY_HOME`: plugin install, hook trust, the first
 session installs Bun, the hook's effect arrives. A consumer checks the same for its own
 hooks, plus: concurrent sessions (one download), a lock wait that runs out, a wrong `bun`
-on PATH, a changed starter or bundle triggering re-review, stdout byte for byte, and the
+on PATH, re-review after a plugin update (from Codex 0.164.0 any changed file in the
+plugin, up to 0.163.x a changed hook definition only), stdout byte for byte, and the
 exit-code behavior above.
 
 stdin, source-checked: Codex writes the hook object with `write_all` and drops the stdin

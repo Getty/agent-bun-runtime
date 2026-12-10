@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   IS_WIN,
   REAL_VERSION,
@@ -44,14 +44,21 @@ async function realServer() {
   return s;
 }
 
-/** The "not installed yet" line, taken apart so the slot path is compared as a path. */
+/**
+ * The "not installed yet" line, taken apart so the slot path is compared as a path. The target
+ * it names: getty-bun.sh the detected one (status says the same); getty-bun.ps1 never detects
+ * the CPU on run-ready and names windows-x64 by design, where status says windows-x64-baseline
+ * on a CPU without AVX2.
+ */
 function expectSkipLine(r: RunResult, st: StatusJson, entry: string) {
   const line = failureLine(r);
-  const prefix = `getty-bun: Bun ${REAL_VERSION} ${st.target} is not installed yet (`;
+  const named = IS_WIN ? "windows-x64" : st.target;
+  const prefix = `getty-bun: Bun ${REAL_VERSION} ${named} is not installed yet (`;
   const suffix = `); run-ready skipped ${entry}`;
   expect(line.startsWith(prefix), `line was ${JSON.stringify(line)}`).toBe(true);
   expect(line.endsWith(suffix), `line was ${JSON.stringify(line)}`).toBe(true);
-  expect(samePath(line.slice(prefix.length, line.length - suffix.length), st.slot)).toBe(true);
+  const slot = IS_WIN ? join(dirname(st.slot), named) : st.slot;
+  expect(samePath(line.slice(prefix.length, line.length - suffix.length), slot)).toBe(true);
 }
 
 describe(`item 3: run-ready [${STARTER}]`, () => {

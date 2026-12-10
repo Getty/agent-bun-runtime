@@ -740,7 +740,7 @@ describe(`scenario 11: Git Bash forwarding shares slot and lock with PowerShell 
       expectExit(r, 0);
       check(r);
     });
-  const echo = (sb: Sandbox, o: { stdin?: Uint8Array | string; closePipe?: boolean; bash?: string; windowsHide?: boolean; detached?: boolean }) =>
+  const echo = (sb: Sandbox, o: { stdin?: Uint8Array | string; closePipe?: boolean; bash?: string; env?: Record<string, string>; windowsHide?: boolean; detached?: boolean }) =>
     viaBash(sb, ["run", "entries/echo.ts", "0"], { ...o, timeoutMs: 20_000 });
   const allBytes = new Uint8Array(256).map((_, i) => i); // every byte value
   stdinTest("binary", (sb) => echo(sb, { stdin: allBytes }), (r) => {
@@ -757,7 +757,10 @@ describe(`scenario 11: Git Bash forwarding shares slot and lock with PowerShell 
   const noPair = s11Skip ?? (pair === null ? "usr\\bin\\bash.exe not found next to the Git wrapper" : null);
   if (noPair && !s11Skip) console.warn(`[bootstrap-test] SKIP Git Bash empty-buffer variants: ${noPair}`);
   if (pair) {
-    stdinTest("empty buffer via usr\\bin\\bash.exe directly (no wrapper)", (sb) => echo(sb, { stdin: new Uint8Array(), bash: pair.direct }), (r) => {
+    // usr\bin\bash.exe started directly is no login shell: Git's usr\bin (uname, sed, cygpath, which the
+    // starter needs) reaches PATH only through the login profile or the bin\bash.exe wrapper. The row is
+    // about the empty stdin, so it puts that directory on PATH itself, derived from the bash it runs.
+    stdinTest("empty buffer via usr\\bin\\bash.exe directly (no wrapper)", (sb) => echo(sb, { stdin: new Uint8Array(), bash: pair.direct, env: { PATH: `${dirname(pair.direct)};${sb.env.PATH}` } }), (r) => {
       expect(r.stdout.length).toBe(0);
     });
     const variants: Array<[string, { windowsHide?: boolean; detached?: boolean }]> = [
