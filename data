@@ -1,0 +1,25 @@
+---
+claimed_at: 2026-12-10T17:48:05Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-10T17:47:57Z
+created: 2026-12-10T16:03:17Z
+id: 101
+priority: low
+started: 2026-12-10T16:44:25Z
+status: done
+tags:
+- docs
+- claude-code
+title: 'claude-code.md: ''shape not executed under Claude Code'' may be stale after
+  the 0.3.3 Linux host runs'
+updated: 2026-12-10T17:48:05Z
+---
+
+Found 2026-12-10 during k97 (claude worker). skills/getty-bun-integration/references/claude-code.md (~44-46, 'shape not executed under Claude Code') and the 'Not checked' bullet of 'Windows: the dot-sourced polyglot' (whether Claude Code's sh -c on Linux has exactly the shape the dash workaround needs) look stale: in the 0.3.3 integration test (k97 note) Claude Code 2.1.340 on Linux ran loadguard's shell-form hooks (sh "${CLAUDE_PLUGIN_ROOT}/bootstrap/getty-bun.sh" run ...) and skilletor's and thinktwice's dot-sourced getty-bun.cmd polyglot, which on Debian is the dash workaround path. Evidence so far comes from the consumers' current hooks files, not from the run record; confirm which form each consumer had at the tested revision before rewording.
+
+2026-12-10 16:51 Confirmed against the tested revisions: see the hook-line note on k97 (2026-12-10). Fixed in the same change as k97 (claude-code.md 45-47, 69, 413-417, 425-426); whether Claude Code took the dash re-run is still not recorded.
+
+Reviewed PASS (getty-bun-reviewer, round 3 plus the dating delta in the k93/k98 review): bun test ./test/ 1283/75/0, typecheck 0, git diff --check clean. Ready for the release manager's commit (docs group).
+
+2026-12-10 17:48 Committed as 144ee06 on next-0.3.4b (local, not pushed).
