@@ -1,0 +1,26 @@
+---
+class: standard
+completed: 2026-12-10T05:28:05Z
+created: 2026-12-09T14:08:41Z
+id: 90
+priority: low
+started: 2026-12-10T05:16:34Z
+status: done
+tags:
+- bootstrap
+- windows
+- posix
+title: 'k64: the stage of an aborted 0.3.3 install stays when an older starter publishes
+  the slot'
+updated: 2026-12-10T05:28:05Z
+---
+
+Seen in the 0.3.3 integration test on the Windows test machine (mixed GETTY_HOME). An aborted candidate install leaves .staging/<version>/<target>/<id>; if a pre-0.3.3 starter then publishes the slot, the candidate never installs again for that target, so nothing removes the stage (about one archive plus bun.exe, ~54 MB). Follows from the design: cleanup runs only on an install, after the slot check, under the lock. Options: accept and document next to the flat pre-0.3.3 stages (bootstrap/README.md "Earlier layout"), or let ensure clean its own target staging when it finds the slot ready (cost on the fast path must stay zero).
+
+Decision (main session): option A, document; no starter change. ensure-only cleanup would rarely fire (hooks and the SDK use run) and breaks the documented staging rules.
+
+Correction to the decision note: ensure does run at every session start where a consumer puts it on SessionStart (MCP consumers, Codex entries with nothing to say), so B would fire there. A stays the choice: the plan's MVP leaves gc/retention out, and B breaks the rule that a ready slot means no cleanup and adds cost to every ready-slot ensure.
+
+Docs done (option A): bootstrap/README.md 'Stages no later install removes', installation-locking.md, getty-bun skill. Reviewer PASS (2nd round); last minor (stage contents depend on the abort point) fixed by the main session.
+
+2026-12-10 05:27 Committed as 5232224 on next-0.3.4 (not pushed).
