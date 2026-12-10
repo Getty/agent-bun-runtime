@@ -10,8 +10,9 @@ No fixture here comes from a Claude Code run of this repository.
 - **executed (loadguard k7, CC 2.1.283)**: copied byte for byte from loadguard
   `b517415`, `t/fixtures/` (added in loadguard `98af840`, k7). loadguard recorded them as
   the verbatim stdin of its hook in one isolated `claude -p` session on Linux with Claude
-  Code 2.1.283, 2026-09-26 (its `t/fixtures/README.md`). The paths in them are that
-  throwaway session's.
+  Code 2.1.283, 2026-09-26 (its `t/fixtures/README.md`). The payloads are that
+  recording with the user's home path and the matching project-folder segment neutralized
+  to `/home/user` and `-home-user-` (2026-12-10, k99); nothing else changed.
 - **schema-checked**: built field by field from the hook input schemas of
   `@anthropic-ai/claude-code-linux-x64@2.1.332` (npm latest on 2026-11-26, never run),
   `cc@N` being a byte offset into its `claude` binary: the common keys at cc@331043635,
