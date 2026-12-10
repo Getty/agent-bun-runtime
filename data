@@ -1,0 +1,21 @@
+---
+class: standard
+completed: 2026-12-10T05:17:15Z
+created: 2026-12-09T14:08:29Z
+id: 88
+priority: low
+started: 2026-12-10T03:33:27Z
+status: done
+tags:
+- bootstrap
+- posix
+title: 'getty-bun.sh: the abort line is lost under dash when a signal lands during
+  extract'
+updated: 2026-12-10T05:17:21Z
+---
+
+Found in the 0.3.3 integration test (2026-12-09), already on main/v0.3.2. A TERM/INT/HUP that arrives while the starter extracts Bun (extract_member ... 2>/dev/null, bootstrap/getty-bun.sh:1059 on fix-k87, :608 on v0.3.2) runs the trap under dash with stderr still on /dev/null: "getty-bun: stopped by a signal before Bun started" never appears. Exit 1 and the cleanup are right (staging empty, .installing gone). Contradicts bootstrap/README.md, Signals ("ends the install at once with its one line"). Measured: candidate 0/5 TERM kills with the line (all in that phase), v0.3.2 1/2. A three-line repro shows dash drops it, bash prints it. The version probe _v=$(...) 2>/dev/null likely has the same shape (not run). Low impact: a host that aborts often has closed stderr already. Done: the line reaches the original stderr in every phase, with a test.
+
+Fix: (extract_member) in a subshell so the trap's line reaches the caller's stderr; regression test bootstrap/test/signal-abort-line.test.ts (3 phases x TERM/INT/HUP), Windows allow-list entry. Reviewer PASS, Windows reviewer: change unreachable on Windows (forwarding), allow-list entry required and added.
+
+Committed 0602ee9 on next-0.3.4
