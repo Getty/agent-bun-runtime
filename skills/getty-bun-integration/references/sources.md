@@ -36,7 +36,7 @@ Refresh changing host APIs, release artifacts, and platform support before imple
 | [Claude published types](https://github.com/anthropics/claude-code/blob/fa0dece70669a54b3104c618de9eebaaa78af19f/mods/types/claude-code.d.ts) | Pinned source for the supplied `prompt.context` example; compare installed declarations. |
 | [Claude hooks](https://code.claude.com/docs/en/hooks), [loading](https://code.claude.com/docs/en/plugins/loading), [manifest](https://code.claude.com/docs/en/plugins/manifest-reference) | Concurrency, hook outputs, default timeouts and the `SessionEnd` budget, exec versus shell form, lifecycle, data/cache paths, activation and manifest behavior. |
 | [Codex plugin packaging](https://developers.openai.com/plugins/build/plugins.md) | Onboarding metadata, package formats, host/distribution scope. |
-| [Codex local hooks](https://learn.chatgpt.com/docs/hooks.md) | Supported handlers, concurrency, context outputs, `commandWindows`, `PLUGIN_ROOT`/`CLAUDE_PLUGIN_ROOT`, timeouts, working directory, trust review and re-review after a changed bundled script. |
+| [Codex local hooks](https://learn.chatgpt.com/docs/hooks.md) | Supported handlers, concurrency, context outputs, `commandWindows`, `PLUGIN_ROOT`/`CLAUDE_PLUGIN_ROOT`, timeouts, working directory, trust review and re-review after a changed bundled script (holds from Codex 0.164.0, there for any changed file; not up to 0.163.x, [codex.md](codex.md)). |
 
 ## Locking and Windows
 

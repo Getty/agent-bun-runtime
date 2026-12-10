@@ -334,5 +334,8 @@ One plugin release: set `vars.bun_version` (and `ref`, if the version comes with
 agent-bun-runtime release) and `gettyBun.bunVersion`, sync, copy the starters (and the
 `.cmd`), rebuild the
 bundled entry with that Bun, commit together. The new slot installs beside the old one on
-the first hook. Codex asks for a new hook review when a plugin's bundled scripts change
-(documented, not executed).
+the first hook. Codex from 0.164.0 asks for a new hook review after the update: its trust
+covers the plugin's contents, so re-rendered starters or a rebuilt bundle turn the hooks
+`modified` until the user reviews them; say so in `Changes`. Up to 0.163.x trust covers the
+hook definition only and survives the bump (both source-checked and executed, codex-cli
+0.175.0 and 0.153.4, Linux x64; skill `getty-bun-integration`, `references/codex.md`).
