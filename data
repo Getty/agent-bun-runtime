@@ -1,0 +1,25 @@
+---
+class: standard
+completed: 2026-12-10T07:32:09Z
+created: 2026-12-10T07:05:54Z
+id: 99
+priority: high
+started: 2026-12-10T07:06:34Z
+status: done
+tags:
+- docs
+- test
+- hygiene
+title: Neutralize host names and personal paths (hub brief 2026-12-10, part 1)
+updated: 2026-12-10T07:32:26Z
+---
+
+Hub brief 2026-12-10 part 1: no host names, users, IPs or personal home paths in code, tests, docs, cards or commits. Before: 28 occurrences in 10 lines, 10 files: nine Claude Code fixtures under test/fixtures/claude-code/ (home path and the Claude Code project folder in transcript_path and cwd) and one host name in docs/release-0.2.0.md. One done card (k70) names a host in a note. Replace: home path -> /home/user, project folder -> -home-user-..., hosts by role ("the test host", "the Windows test machine"). Fixture README must say the paths were neutralized. Branch names-out, local commit only, no push, no tag, no release stamp.
+
+Test lane done: 9 Claude Code fixtures neutralized (27 substitutions: 9 home path, 18 project-folder), README evidence paragraph updated. Reverse mapping cmp against HEAD identical for all 9, JSON valid. test/claude-code.test.ts 229 pass/0 fail; ./test/ 1283 pass, 75 skip, 0 fail; typecheck clean; git grep in test/ finds nothing. docs/release-0.2.0.md and k70 note not touched (not my lane).
+
+2026-12-10 07:25 Review (getty-bun-reviewer): PASS. Diff is exactly the substitution: reverse mapping of all 9 fixtures cmp-identical to HEAD, trailing LF kept, JSON valid; README states the neutralization without the old value; release-0.2.0.md:160 reads 'the test host'. git grep -i over the tracked tree: 0 hits for all brief patterns, 0 private/CGNAT/link-local IPv4, home paths only neutral (/home/dev, /home/user, /home/someone, /home/u, /Users/t, C:\Users\dev). Board blobs: 0 brief-pattern hits; k70 now says 'the Windows test machine'. Checks on this tree (isolated HOME/GETTY_HOME): bootstrap suite sh 395 pass/81 skip/0 fail; ./test/ 1283/75/0; gate 47/0/0; typecheck, install --frozen-lockfile, render-pin --check, render-template --check and --nunjucks, dash -n, ASCII, actionlint 1.7.12, pm pack --dry-run all exit 0; shellcheck skipped (not installed; CI). Outside the brief's list: a lab machine name stays in .claude/skills/getty-bun-core/SKILL.md:41, docs/plan.md:401, docs/release-0.2.0.md:104 and in notes of k49; hub to decide whether it counts. Nit: fixture README line 10 still opens 'copied byte for byte'. No Windows review needed.
+
+2026-12-10 07:30 Re-review (getty-bun-reviewer) of the changed candidate: PASS. Delta since the first review is prose only: docs/plan.md:401 and docs/release-0.2.0.md:104 now say 'the development host', .claude/skills/getty-bun-core/SKILL.md:41 'this host does have AVX2'; docs/release-0.2.0.md:160 keeps 'the test host' (a different machine, deliberately a different term). Wording reads correctly in context. Fixtures re-verified: reverse mapping of all 9 cmp-identical to HEAD, JSON valid. git grep -i over the tracked tree for the brief's list plus the lab machine name: 0 hits; private/CGNAT/link-local IPv4: 0; home paths only neutral placeholders. All 113 refs/karr/* objects (card blobs and commit messages): 0 hits; k49 now says 'the development host'. Checks on this tree: typecheck exit 0; bun test ./test/ with isolated HOME/GETTY_HOME/CODEX_HOME/TMPDIR 1283 pass/75 skip/0 fail, temp dir removed. Not re-run (green in the first review, nothing they read changed; no test reads docs/plan.md, docs/release-0.2.0.md or .claude/skills/): bootstrap suite, gate, render-pin/render-template --check, dash -n, install --frozen-lockfile, pm pack, actionlint; shellcheck not installed (CI). Nit carried over: fixture README line 10 still opens 'copied byte for byte' ahead of the neutralization sentence. Leftover: dist/ from the first review's gate/pack is still in the checkout (gitignored). No Windows review needed.
+
+2026-12-10 07:31 Committed as 4afecf3 on names-out (local, not pushed). 13 files, reviewed PASS twice.
