@@ -1,0 +1,14 @@
+---
+class: standard
+created: 2026-12-11T23:48:47Z
+id: 109
+priority: medium
+status: backlog
+tags:
+- windows
+- sdk
+title: 'SDK: windowsHide on the spawns in upgrade-cli, requires, testing/run killTree'
+updated: 2026-12-11T23:48:47Z
+---
+
+Found in k108: src/upgrade-cli.ts bunRunner (Bun.spawn of claude/skilletor), src/requires.ts defaultRun (Bun.spawnSync version probes) and src/testing/run.ts killTree (taskkill.exe) start children without windowsHide: true, against the porting rule of ADR 0017 / skill getty-bun-integration. Also check: the daily upgrade schtasks task (src/upgrade.ts) probably shows its own console window at run time (not checked). Lane: getty-bun-sdk-worker.
