@@ -1,0 +1,31 @@
+---
+claimed_at: 2026-12-11T02:33:55Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-11T02:33:55Z
+created: 2026-12-11T01:48:18Z
+id: 103
+priority: high
+started: 2026-12-11T01:48:40Z
+status: done
+tags:
+- release
+title: 'Release: stamp 0.3.4'
+updated: 2026-12-11T02:33:55Z
+---
+
+Stamp 0.3.4 (authorized by the owner 2026-12-11) directly on main as one local commit: package.json, Changes ({{$NEXT}} -> 0.3.4 with UTC timestamp), README skilletor ref v0.3.4, release sentence in docs/plan.md, current-state version mentions under skills/ and README to 0.3.4, "from 0.3.4" markers for k93/k98 starter behavior. Historical mentions stay. Render checks green, all local checks. No push, no tag, no publish (hub session).
+
+Stamped 0.3.4 in local commit e5fe2a1 on main (not pushed, not tagged). Checks green: frozen install, typecheck, test ./test/ 1283 pass/75 skip/0 fail, bootstrap sh file by file 402/85/0, gate 47/0, render-pin and render-template (plain and nunjucks) rc 0, dash -n, pack 61 files (0.3.4). Awaiting independent review.
+
+2026-12-11 02:19 Review of e5fe2a1 (getty-bun-reviewer): APPROVE, no must-fix. Checks run by the reviewer on e5fe2a1 in a detached worktree, temporary HOME/GETTY_HOME/CODEX_HOME, harness Bun 1.4.5, linux-x64: frozen install rc 0; typecheck rc 0; bun test ./test/ 1283 pass / 75 skip / 0 fail (release-ref included); bootstrap suite sh file by file 32 files, 402 pass / 85 skip / 0 fail (skips: Windows/PowerShell rows, BusyBox unset, zsh missing, real download); gate 47 pass / 0 fail; render-pin --check, render-template --check plain and --nunjucks rc 0; dash -n rc 0; pack 61 files, getty-agent-bun-runtime-0.3.4.tgz. Starters and templates identical to f6f2780. Every Changes bullet checked against the commits since 0.3.3; every remaining 0.3.3 hit is historical or evidence. Nits (optional): bootstrap/README.md:83-85 still says the PowerShell redirect test has not run on Windows, but CI 48614667564 (f6f2780) ran redirect-https.test.ts on 5.1 and pwsh 7, all rows passed; bootstrap/README.md:62 and the uname limit near :1566 carry no 'from 0.3.4' unlike the k64/k71 markers; references/sdk.md:3 lists 'from 0.3.4' with no such marker in the file and no SDK change; docs/plan.md:37 and contract.md:3 put sh-only changes under 'both starters' (same as 0.3.3); skills/getty-bun/SKILL.md:158 signal line does not say POSIX starter only; subject 83 chars; no Changes bullet for the next-* CI trigger. Releasing the claim for the release manager.
+
+2026-12-11 02:21 Review corrections applied; local commit amended, new hash 971d7f6 (replaces e5fe2a1). Not pushed, not tagged.
+
+2026-12-11 02:29 Wording nits fixed; commit amended, new hash a0bac18 (replaces 971d7f6). Claim released for the reviewer.
+
+2026-12-11 02:29 Rewrap only; final hash 13db98f (replaces a0bac18).
+
+2026-12-11 02:32 Final review of 13db98f (getty-bun-reviewer): APPROVE, no must-fix. git diff 971d7f6 13db98f (also -w --word-diff): only skills/getty-bun/SKILL.md:159-160 (signal line now 'could be lost there (dash and BusyBox sh; bash for an INT)', matches the Changes 0.3.4 bullet and bootstrap/test/signal-abort-line.test.ts:9) and bootstrap/README.md rewraps at 62-68, 85-87, 1592-1595 (line 62 reorders the clause, same words); no other change. git diff f6f2780 13db98f -- bootstrap/ ':!bootstrap/README.md': empty. Checks run by the reviewer on 13db98f in a detached worktree, temporary HOME/GETTY_HOME/CODEX_HOME/TMPDIR, harness Bun 1.4.5, linux-x64: frozen install rc 0; typecheck rc 0; bun test ./test/ 1283 pass / 75 skip / 0 fail (skips: test/gate/* without GETTY_BUN_TEST_GATE, conformance CRLF rows off Windows, one Windows-only row in output.test.ts); render-pin --check rc 0; render-template --check rc 0 and --check --nunjucks (.dev/njk nunjucks) rc 0; dash -n rc 0; pm pack --dry-run rc 0, 61 files, getty-agent-bun-runtime-0.3.4.tgz. Worktree and temp dirs removed. Not re-run on this hash: bootstrap suite and gate (no code change since e5fe2a1, where they ran green). Nits (optional): bootstrap/README.md:68 and :1595 are now 29- and 33-char lines mid-paragraph; the rewrap stopped one line short of reflowing the rest of each paragraph. Releasing the claim; card stays in review for the release manager.
+
+2026-12-11 02:33 Final commit 13db98f, local on main, not pushed, not tagged; push, tag and npm publish are left to the hub session.
