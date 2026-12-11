@@ -38,8 +38,8 @@ windows-developer hub); this machine has no PowerShell.
 
 No Bun, no `pwsh`, no `shellcheck` installed (2026-11-25). The harness Bun is
 `.dev/harness/bun` (a link to the main checkout's harness; the `linux-x64-baseline` build, checked against
-`bootstrap/versions.json`; this host does have AVX2, and in Bun 1.4.5 the x64 and
-x64-baseline binaries are byte-identical); if it is missing, fetch the pinned archive into a fresh
+`bootstrap/versions.json`; this host's CPU lists `avx` but not `avx2` in `/proc/cpuinfo`,
+so the starter picks `linux-x64-baseline` here too, as long as no `linux-x64` slot exists: the fast path takes an existing `linux-x64` slot first); if it is missing, fetch the pinned archive into a fresh
 directory under `.dev/`, check its SHA256 against the table and extract `bun` there.
 `.dev/` is gitignored. CI on GitHub Actions is the gate for Windows, arm64 and
 `shellcheck`; a pwsh 7 for Linux under `.dev/` (run with `HOME` and the XDG dirs in a temp
