@@ -1,0 +1,31 @@
+---
+claimed_at: 2026-12-11T06:42:08Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-11T06:42:08Z
+created: 2026-12-10T17:08:18Z
+id: 102
+priority: low
+started: 2026-12-11T05:12:53Z
+status: done
+tags:
+- starter
+- windows
+title: 'getty-bun.sh run-mcp: with no uname on PATH the MCP stub exits 127 (awk not
+  found)'
+updated: 2026-12-11T06:42:08Z
+---
+
+Found 2026-12-10 during k98 (posix worker). With PATH lacking /usr/bin (e.g. a non-login usr\bin\bash.exe under Git for Windows), getty-bun.sh run-mcp prints the new k98 line ('uname not found on PATH; ...'), but the MCP stub then cannot find awk and the process ends with 127 ('exec: awk: not found') instead of the stub's own error answer. Same with the old 'uname failed' line, so not a regression. Decide whether the stub should answer without awk in that case or the limit is documented.
+
+2026-12-11 05:12 Getty 2026-12-11: Der Starter bleibt so flach wie möglich: kein awk-freier Stub. Fehlt awk (nur wenn auch uname fehlt), endet run-mcp nach der k98-Zeile sauber mit Exit 1 statt 127; .sh.njk gleich, Test dazu.
+
+2026-12-11 05:13 posix-worker: mcp_stub in bootstrap/getty-bun.sh and skills/getty-bun-install/bootstrap/getty-bun.sh.njk now does 'command -v awk || exit 1' before the stub; the k98 line stays the only stderr line. Checked by hand: PATH empty dir, dash and bash: exit 1 (was 127); normal stub still answers initialize; dash -n ok; render-pin --check ok; no shellcheck here. Test for the test-writer: run-mcp with PATH lacking uname and awk exits 1.
+
+Done: awk guard in mcp_stub (sh and njk); manual checks in card notes. Needs the test-writer's scenario.
+
+2026-12-11 05:14 test-writer: added run-mcp case to bootstrap/test/uname-path.test.ts (PATH = empty dir: exit 1, empty stdout, only the k98 line on stderr, no GETTY_HOME). Green against bootstrap/getty-bun.sh (dash: 5 pass, busybox rows skip, GETTY_BUN_TEST_BUSYBOX unset). Red against a temp copy without the 'command -v awk' guard: got exit 127, stderr adds 'exec: awk: not found'. Implementation untouched; temp copy removed.
+
+2026-12-11 05:17 windows-reviewer: APPROVE for native Windows / Git Bash (uncommitted diff). Guard reached on Windows only when uname is missing (usr\bin\bash.exe without login, Windows PATH without Git's usr\bin): then no forwarding, k98 line, exit 1 instead of 127 - the same exit 1 the forwarded path gives (getty-bun.ps1 run-mcp, k13), so no Windows behavior change beyond the cleaner end. Path from the uname check to exit is builtins only (command, printf, trap, exit). Source-checked; Git Bash not executed (uname-path.test.ts skips on Windows; windows-latest has usr\bin on PATH, CI 45589361806). Checks here: dash -n ok, render-pin --check ok, uname-path 5 pass/5 skip (busybox), run-mcp + render-template 59 pass/1 skip (zsh). Low: contract text still says every run-mcp failure becomes the stub / never exits before initialize (getty-bun.sh:13,:30-31; bootstrap/README.md:956-967 and the k98 limit at :1592-1607; skills/getty-bun/SKILL.md:66; contract.md:82) - name the no-awk exception. Pre-existing, unchanged: a foreign awk.exe on PATH without uname serves the stub under Git Bash (not checked).
+
+2026-12-11 06:41 Committed on main as 816593d (local, not pushed)
