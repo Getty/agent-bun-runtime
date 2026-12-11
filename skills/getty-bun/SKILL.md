@@ -63,8 +63,9 @@ is missing it waits up to `GETTY_BUN_MCP_WAIT` seconds (default 20) for the inst
 `SessionStart` hook is doing; if Bun is still not there, or anything else fails, it prints
 one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 `getty-bun-stub` with no tools, whose `initialize` `instructions` carry the reason, until
-the host ends the session. It never exits before `initialize`, because Claude Code blocks
-a server that does for about 15 minutes. On Windows `getty-bun.ps1 run-mcp` fails with
+the host ends the session. It does not exit before `initialize`, because Claude Code blocks
+a server that does for about 15 minutes; only without `awk` on PATH there is no stub, and it
+ends after the line with exit 1. On Windows `getty-bun.ps1 run-mcp` fails with
 one line, exit 1 (not supported in 0.3.4).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File

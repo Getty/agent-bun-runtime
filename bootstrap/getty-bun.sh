@@ -10,7 +10,7 @@
 #
 # Contract: bootstrap/README.md and docs/plan.md in Getty/agent-bun-runtime. stdout
 # belongs to the entry; every starter failure is one "getty-bun: " line on stderr and
-# exit 1 (run-mcp: the line, then the stub server).
+# exit 1 (run-mcp: the line, then the stub server; without awk the line and exit 1).
 #
 # >>> getty-bun pin: generated, do not edit >>>
 # version 1.4.5
@@ -28,7 +28,8 @@ nl='
 '
 
 # run-mcp: a host that sees its MCP server end before initialize may block it (Claude
-# Code: about 15 minutes), so in that mode every failure becomes the stub server below.
+# Code: about 15 minutes), so in that mode every failure becomes the stub server below
+# (except without awk: the line, then exit 1).
 mcp=
 pin_version=
 if [ "${1-}" = run-mcp ]; then mcp=1; fi
@@ -129,6 +130,8 @@ BEGIN {
 # mawk reads a pipe in blocks unless -W interactive; other awks answer line by line.
 mcp_stub() {
   trap - EXIT HUP INT TERM
+  # No awk (PATH without /usr/bin): no stub; the stderr line is already written.
+  command -v awk >/dev/null 2>&1 || exit 1
   getty_bun_stub_version=${pin_version:-unknown}
   getty_bun_stub_note="getty-bun could not start this MCP server: $1. It runs as a stub without tools for this session; the real server is there from the next session once that is resolved."
   LC_ALL=C

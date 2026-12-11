@@ -1,6 +1,12 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - getty-bun.sh: run-mcp with neither uname nor awk on PATH (Git Bash
+    started as usr\bin\bash.exe without a login shell) ends after its
+    one "getty-bun: " line with exit 1, without a stub server; it was 127,
+    "exec: awk: not found". The bootstrap README, the plan, the getty-bun
+    skill and the integration contract name the exception; consumers
+    re-render their starters.
 
 0.3.4     2026-12-11 01:50:48Z
   - Release 0.3.4, npm tag latest. Both starters change and the SDK's

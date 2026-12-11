@@ -494,7 +494,9 @@ about 15 minutes in Claude Code 2.1.332; the MCP start runs in parallel to `Sess
   undeclared platform, a missing entry argument, a `<root>/<entry>` that is no readable
   regular file once the slot is ready, after the wait too, where Bun would exit 1) never
   ends before `initialize`. The starter writes one `getty-bun: ` line with the reason to
-  stderr and becomes a **stub server** (POSIX tools only, for example `awk`; no Bun):
+  stderr and becomes a **stub server** (POSIX tools only, for example `awk`; no Bun).
+  Without `awk` on `PATH` (only when `uname` is missing too) it ends after the line with
+  exit 1 instead (k102):
   - stdout carries only JSON-RPC, one message per line, flushed per line;
   - every message with an `id` gets a response with that `id` verbatim (number or string;
     Claude Code first sends `server/discover` with `"server-discover-probe-1"`); only the

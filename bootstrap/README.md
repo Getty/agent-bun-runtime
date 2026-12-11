@@ -964,7 +964,9 @@ there, Linux x64; not repeated here).
   `getty-bun.ps1`, which ends `run-mcp` with one line and exit 1 (`k13`); only a failure
   of the forwarding itself (no `getty-bun.ps1`, no `cygpath`, no PowerShell) becomes the
   stub there (source-checked; under Git Bash not executed: MSYS `awk` and its PID and
-  signal semantics are not checked).
+  signal semantics are not checked). One more exception: with no `awk` on `PATH` (which
+  only happens when `uname` is missing too, see the k98 limit below) the starter writes
+  its line and ends with exit 1, without a stub (k102).
 
 The stub is POSIX `awk`, started by `exec`, so the host's PID answers; `LC_ALL=C`, and
 mawk gets `-W interactive`, without which it reads a pipe in blocks and answers nothing
@@ -1598,7 +1600,10 @@ bash -l (usr\bin\bash.exe without a login shell has no /usr/bin on PATH)` (k98).
 holds only when the Windows `PATH` does not already name Git's `usr\bin` (the Git for
 Windows installer's "optional Unix tools" choice adds it, and apparently GitHub's runners
 have it: CI 45589361806 forwarded and exited 0 from a direct `usr\bin\bash.exe`). A
-`uname` that is found but fails still gives `getty-bun: uname failed`. Whether a real
+`uname` that is found but fails still gives `getty-bun: uname failed`. In `run-mcp` that
+line is normally followed by the stub server; with no `awk` either (the same missing
+`/usr/bin`), `run-mcp` ends after the line with exit 1 and no stub (k102; it was 127,
+`exec: awk: not found`). Whether a real
 host starts `usr\bin\bash.exe` that way: not checked (Claude Code 2.1.341's binary names
 the `bin` wrapper; `CLAUDE_CODE_GIT_BASH_PATH` could point elsewhere). (The exit 1 on
 the Windows test machine: executed, k86 review, 2026-12-10, with the old line; the new

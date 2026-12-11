@@ -8,6 +8,10 @@
 // empty directory: exit 1, nothing on stdout, exactly the new line, and no GETTY_HOME created
 // (the failure comes before anything else). A fake `uname` that exits 3 gives `getty-bun: uname failed`.
 //
+// k102: `run-mcp` with a PATH that lacks uname AND awk (the same empty directory) must end after
+// that one line with exit 1 and nothing on stdout: mcp_stub has no awk to become, and used to
+// end with 127 ("awk: not found"). The guard is `command -v awk` in mcp_stub.
+//
 // Linux and macOS only (on Windows the sh starter forwards to PowerShell). Nothing is registered
 // on a PowerShell starter's run or on Windows.
 //
@@ -69,6 +73,16 @@ if (STARTER === "sh" && !IS_WIN) {
           expect(existsSync(sb.home), "nothing was created under GETTY_HOME").toBe(false);
         });
       }
+
+      test("run-mcp: no uname and no awk on PATH -> the new line only, exit 1 (not 127), no stub", async () => {
+        const sb = await sandbox();
+        const r = await call(sb, sh.argv!, await emptyPath(sb), "run-mcp");
+        expectExit(r, 1);
+        expect(r.out).toBe("");
+        expect(failureLine(r)).toBe(NOT_FOUND);
+        expect(r.err.trim().split("\n"), "the k98 line is the only stderr line").toEqual([NOT_FOUND]);
+        expect(existsSync(sb.home), "nothing was created under GETTY_HOME").toBe(false);
+      });
 
       for (const command of ["status", "ensure"]) {
         test(`${command}: a uname that exists and fails keeps "uname failed"`, async () => {
