@@ -1,6 +1,6 @@
 # Dependencies and execution
 
-The rules below are Getty's integration policy, implemented by agent-bun-runtime 0.1.0 to 0.3.3 (starters and SDK). Read [contract.md](contract.md) for ownership, runtime keys, and the starter interface, [sdk.md](sdk.md) for the entry.
+The rules below are Getty's integration policy, implemented by agent-bun-runtime 0.1.0 to 0.3.4 (starters and SDK). Read [contract.md](contract.md) for ownership, runtime keys, and the starter interface, [sdk.md](sdk.md) for the entry.
 
 ## Ship a bundled entry (normal case)
 

@@ -383,7 +383,7 @@ Limits:
   which one the user enabled is not visible to the locator.
 - **No Windows way.** The declaration assumes `sh`; there is no `commandWindows` for MCP
   servers. agent-irc keeps its server off on Windows; a Windows MCP launcher is `k13`, not
-  in 0.3.3. Declaring `gettyBun.platforms` without `windows` ([contract.md](contract.md),
+  in 0.3.4. Declaring `gettyBun.platforms` without `windows` ([contract.md](contract.md),
   "Canonical consumer requirement") does not change that for `run-mcp`: on an undeclared
   platform `getty-bun.sh` serves its stub on POSIX, but on Windows `getty-bun.ps1 run-mcp`
   fails with exit 1 before it reads the pin (`k13`), and the Git Bash forwarding hands

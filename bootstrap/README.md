@@ -59,12 +59,13 @@ below are behavior.
   (k17; `bootstrap/test/wget-reason.test.ts`). file with `getty-bun.ps1`: executed,
   CI 45589361806, scenario jobs Windows PowerShell 5.1 139119150551 and PowerShell 7
   139119150607, and a local run with pwsh 7 on Linux, not in CI.)
-  From an https mirror (the default GitHub one included) both starters follow redirects
-  only to https and refuse any other with one `getty-bun: ` line before the request is
-  made (`download of <url> failed: refused the redirect … which is not https`); the
-  pinned SHA256 guards the bytes either way, the check keeps the download off plain
-  http. From an http or file mirror `getty-bun.sh` leaves redirects to curl and wget as
-  before; `getty-bun.ps1` follows them itself there too (308 included), and a `Location`
+  From 0.3.4 (k93), both starters follow redirects from an https mirror (the default
+  GitHub one included) only to https and refuse any other with one `getty-bun: ` line
+  before the request is made (`download of <url> failed: refused the redirect … which
+  is not https`); the pinned SHA256 guards the bytes either way, the check keeps the
+  download off plain http. From an http or file mirror `getty-bun.sh` leaves redirects
+  to curl and wget as before; `getty-bun.ps1` follows them itself there too (308
+  included), and a `Location`
   that is neither http nor https ends with its own `getty-bun: ` line. `getty-bun.sh`
   gives curl `--proto =https --proto-redir =https`, which curl has from 7.21.0 (curl's
   `docs/options-in-versions` and the `Added:` lines of `docs/cmdline-opts/proto.md` and
@@ -81,8 +82,9 @@ below are behavior.
   `System/net/System/Net/HttpWebRequest.cs:5716-5800`) (k93). (`getty-bun.sh` with curl
   8.14.1 and wget 1.25.0: executed, `bootstrap/test/redirect-https.test.ts`, on Linux with
   a local https fixture server: no request reached the http listener. `getty-bun.ps1`:
-  executed only under pwsh 7.7.1 on Linux against local servers; on Windows not until
-  the Windows legs run `bootstrap/test/redirect-https.test.ts`.)
+  executed under pwsh 7.7.1 on Linux against local servers, and on Windows in CI
+  48614667564 at `f6f2780`: `bootstrap/test/redirect-https.test.ts`, all 11 rows passed
+  on Windows PowerShell 5.1 (job 149396122803) and on PowerShell 7 (job 149396122791).)
 - `sha256`: the archive's SHA256, 64 lowercase hex digits, copied from the signature-
   verified `SHASUMS256.txt` (below). The starter checks it before unpacking; it never
   reads a checksum from a file next to the archive.
@@ -1587,9 +1589,10 @@ on Git Bash: not checked. The stdin rule of the NUL-stdin limit: the same test f
 (a terminal on stdin, which needs a pty, not checked), and on Git Bash CI 45597390051,
 see that limit.)
 
-**Limit: `usr\bin\bash.exe` without a login shell.** Git for Windows' `usr\bin\bash.exe`
-started directly (not through the `bin\bash.exe` wrapper, and without `-l`) has no
-`/usr/bin` on `PATH`, so `getty-bun.sh` finds no `uname` and exits 1 before it can
+**Limit: `usr\bin\bash.exe` without a login shell (the message is from 0.3.4, k98).**
+Git for Windows' `usr\bin\bash.exe` started directly (not through the `bin\bash.exe`
+wrapper, and without `-l`) has no `/usr/bin` on `PATH`, so `getty-bun.sh` finds no
+`uname` and exits 1 before it can
 forward, with `getty-bun: uname not found on PATH; under Git Bash start bin\bash.exe or
 bash -l (usr\bin\bash.exe without a login shell has no /usr/bin on PATH)` (k98). This
 holds only when the Windows `PATH` does not already name Git's `usr\bin` (the Git for

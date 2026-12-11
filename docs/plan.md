@@ -33,7 +33,10 @@ upgrade of Claude Code, its plugins and skilletor, [upgrade.md](upgrade.md); the
 do not change) is released as 0.3.2 (tag `v0.3.2`, on npm under `latest`). Release 0.3.3
 (starter fixes, per-target install staging, the Windows job object, `PreToolUse` add-context
 for Codex and Claude Code; see [Changes](../Changes)) is released as 0.3.3 (tag `v0.3.3`, on npm under
-`latest`).
+`latest`). Release 0.3.4
+(both starters: redirects from an https mirror only to https; `getty-bun.sh` only: one line for a
+missing `uname` under Git Bash, the abort line when a signal stops the extraction; no SDK change; see
+[Changes](../Changes)) is released as 0.3.4 (tag `v0.3.4`, on npm under `latest`).
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below

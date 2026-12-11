@@ -65,7 +65,7 @@ one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 `getty-bun-stub` with no tools, whose `initialize` `instructions` carry the reason, until
 the host ends the session. It never exits before `initialize`, because Claude Code blocks
 a server that does for about 15 minutes. On Windows `getty-bun.ps1 run-mcp` fails with
-one line, exit 1 (not supported in 0.3.3).
+one line, exit 1 (not supported in 0.3.4).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
 "<plugin>\bootstrap\getty-bun.ps1" status` (same commands, same output, same exit codes;
@@ -151,6 +151,13 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   `<GETTY_HOME>/runtimes/bun/.downloads/` and the next install resumes it; a checksum
   mismatch deletes it. A slot that is already
   `ready` needs no network: hooks keep working offline.
+- **`download of … failed: refused the redirect … which is not https`** (from 0.3.4): the
+  mirror, or GitHub's, redirected an https download to another scheme; the starters follow a
+  redirect from https only to https. Nothing was requested at that target; point
+  `GETTY_BUN_MIRROR` at an https mirror that stays on https.
+- **`stopped by a signal before Bun started`** (POSIX starter; from 0.3.4 also during extraction):
+  a HUP, INT or TERM ended the install; before 0.3.4 the line could be lost there (dash and
+  BusyBox sh; bash for an INT). Exit 1; the stage is removed. Run `ensure` again.
 - **`checksum mismatch …`** or **`version mismatch …`**: the download is not the pinned
   archive (a proxy rewriting it, a wrong mirror). Nothing was published; fix the source,
   never the pin.
@@ -175,6 +182,9 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
 - **`neither curl nor wget found on PATH (BusyBox wget is not used)…; install with: …`**:
   run the command at the end of the line; it also installs `unzip` when no extractor is
   there either. BusyBox's `wget` (Alpine's) has no `--no-config` and does not count.
+- **`uname not found on PATH; under Git Bash start bin\bash.exe or bash -l …`** (from 0.3.4):
+  Git Bash started as `usr\bin\bash.exe` without a login shell has no `/usr/bin` on `PATH`;
+  start `bin\bash.exe` or `bash -l`. Before 0.3.4 the line said only `uname failed`.
 - **`… not found on PATH`**: the POSIX starter needs `sh`, `curl` or `wget`, the
   extractor above, `sha256sum` or `shasum`, and on Linux `flock` (util-linux), on macOS
   the system `perl`, to install; not to run a ready slot.

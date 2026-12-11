@@ -1,6 +1,15 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.3.4     2026-12-11 01:50:48Z
+  - Release 0.3.4, npm tag latest. Both starters change and the SDK's
+    behavior does not; consumers re-render their starters. The shipped docs
+    and skills describe 0.3.4: skilletor "ref" v0.3.4, the SDK pin 0.3.4.
+  - CI: pushes to next-* branches run the workflow too, and on the Windows
+    legs that run the bootstrap suite a step makes and trusts a test
+    certificate for the https fixture server of redirect-https.test.ts;
+    that file must not skip on Windows.
   - Both starters follow a redirect from an https mirror (the default GitHub
     one included) only to https and refuse any other target with one
     "getty-bun: " line before requesting it, so the download stays off plain
