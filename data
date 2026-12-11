@@ -1,0 +1,27 @@
+---
+claimed_at: 2026-12-11T06:42:13Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-11T06:42:13Z
+created: 2026-12-10T16:00:00Z
+id: 100
+priority: low
+started: 2026-12-11T05:13:00Z
+status: done
+tags:
+- docs
+- team
+title: 'getty-bun-core: ''this host does have AVX2'' contradicts the development host''s
+  CPU flags'
+updated: 2026-12-11T06:42:13Z
+---
+
+Found 2026-12-10 during k97. .claude/skills/getty-bun-core/SKILL.md ('Tooling on this machine') says the development host has AVX2; its /proc/cpuinfo flags list avx but no avx2, and the 0.3.3 integration test recorded the starter picking linux-x64-baseline there (card k97 note). Correct the sentence (the harness Bun being the baseline build is then simply right, not a byte-identity argument), and check other places that rely on the host having AVX2.
+
+2026-12-11 05:12 Getty 2026-12-11: getty-bun-core behauptet AVX2 auf dem Entwicklungsrechner; am CPU-Flag korrigieren (avx ja, avx2 nein).
+
+2026-12-11 05:13 Verified: /proc/cpuinfo flags list avx, no avx2 (grep -ow). Corrected getty-bun-core 'Tooling on this machine': dropped 'this host does have AVX2' and the byte-identity argument; the baseline harness Bun is simply right. Swept .claude, docs, skills, bootstrap, test: no other place relies on AVX2 here (docs/plan.md has_avx2 cost note, bootstrap/README.md runner note and fast-target.test.ts host-aware check are neutral). Not run: tests (prose-only change).
+
+Done: SKILL.md sentence corrected, no other AVX2 reliance found; docs-only, no tests run.
+
+2026-12-11 06:41 Committed on main as d27f9f5 (local, not pushed)
