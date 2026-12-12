@@ -44,7 +44,21 @@
     { "file": "bootstrap/test/extractors.test.ts", "reason": "extractor probing by the sh starter" },
     { "file": "bootstrap/test/forwarding.test.ts", "reason": "Git Bash forwarding of getty-bun.sh is tested through POSIX shells and fakes" },
     { "file": "bootstrap/test/signal-abort-line.test.ts", "reason": "getty-bun.sh forwards to getty-bun.ps1 under Git Bash before any install; the signal trap rows are POSIX" },
-    { "file": "bootstrap/test/run-mcp.test.ts", "reason": "run-mcp through the PowerShell starter is only a clear failure (k13); the rows are POSIX" }
+    { "file": "bootstrap/test/run-mcp.test.ts", "reason": "run-mcp through the PowerShell starter is only a clear failure (k13); the rows are POSIX" },
+    {
+      "file": "bootstrap/test/install.test.ts",
+      "reason": "install.sh is the POSIX installer; the Windows legs run the install.ps1 rows instead",
+      "names": ["install.sh: "]
+    },
+    {
+      "file": "bootstrap/test/launcher.test.ts",
+      "reason": "POSIX-only rows of the sh launcher (PowerShell 5.1 and cmd.exe alter empty, quote and backslash arguments; no mode 000 on Windows) and the Git Bash isolation row (MSYS rewrites path-like environment values, not checked)",
+      "names": [
+        "[sh launcher] empty, trailing-colon, embedded-quote and trailing-backslash arguments",
+        "[sh launcher] an unreadable file (mode 000)",
+        "[Git Bash] the project's bunfig.toml preload"
+      ]
+    }
   ],
   "neverSkip": [
     "bootstrap/test/fast-target.test.ts",

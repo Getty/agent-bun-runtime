@@ -21,7 +21,7 @@ jobs:
   scenarios:
     name: scenarios (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -87,6 +87,47 @@ jobs:
             exit 1
           }
           "no parse errors under PowerShell $($PSVersionTable.PSVersion)"
+      - name: Parse the installer and the launcher with Windows PowerShell 5.1
+        # install.ps1 carries the launcher files as here-strings, so parsing it does not parse
+        # them: run it into a temporary GETTY_HOME (the Path edit goes to a throwaway HKCU
+        # key, never the runner user's Environment), then parse the launcher it wrote and
+        # check the .cmd (CRLF) and the sh launcher exist. Bun is not installed by it.
+        if: runner.os == 'Windows' && matrix.starter == 'powershell'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Test-Parse([string]$Path) {
+            $errors = $null
+            $tokens = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $Path).Path, [ref]$tokens, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              foreach ($e in $errors) { "${Path}:$($e.Extent.StartLineNumber):$($e.Extent.StartColumnNumber): $($e.Message)" }
+              throw "$Path does not parse"
+            }
+            "no parse errors in $Path under PowerShell $($PSVersionTable.PSVersion)"
+          }
+          Test-Parse 'install.ps1'
+          $home1 = Join-Path $env:RUNNER_TEMP 'abr-ci-launcher-home'
+          $keyName = 'Software\GettyBunTest\Environment'
+          $env:GETTY_HOME = $home1
+          $env:GETTY_BUN_TEST_PATH_KEY = $keyName
+          try {
+            & (Resolve-Path 'install.ps1').Path
+            if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { throw "install.ps1 exit $LASTEXITCODE" }
+            Test-Parse (Join-Path $home1 'bin\getty-bun-launcher.ps1')
+            foreach ($n in 'getty-bun.cmd', 'getty-bun', 'getty-bun-launcher.ps1') {
+              if (-not (Test-Path -LiteralPath (Join-Path $home1 "bin\$n"))) { throw "install.ps1 did not write $n" }
+            }
+            $cmd = [System.IO.File]::ReadAllBytes((Join-Path $home1 'bin\getty-bun.cmd'))
+            $lf = 0; $crlf = 0
+            for ($i = 0; $i -lt $cmd.Length; $i++) {
+              if ($cmd[$i] -eq 10) { $lf++; if ($i -gt 0 -and $cmd[$i - 1] -eq 13) { $crlf++ } }
+            }
+            if ($lf -eq 0 -or $lf -ne $crlf) { throw "getty-bun.cmd is not CRLF throughout ($crlf of $lf)" }
+          } finally {
+            Remove-Item -LiteralPath 'HKCU:\Software\GettyBunTest' -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $home1 -Recurse -Force -ErrorAction SilentlyContinue
+          }
       - name: Shells for the polyglot test (dash, busybox, zsh)
         # The suite runs getty-bun.cmd under every shell it finds; install them so no leg
         # silently drops one, and fail when a leg still lacks them. macOS ships bash 3.2 as
@@ -168,6 +209,16 @@ jobs:
           shellcheck bootstrap/getty-bun.sh
           # getty-bun.cmd is a cmd/sh polyglot: the sh half is what shellcheck reads.
           shellcheck -s sh bootstrap/getty-bun.cmd
+          # install.sh is generated from the starter and carries the sh launcher in a
+          # heredoc, which shellcheck does not read as code: check the installer itself, then
+          # the launcher it writes (an installer run into a throwaway HOME and GETTY_HOME).
+          shellcheck install.sh
+          dir=$(mktemp -d)
+          HOME="$dir/home" GETTY_HOME="$dir/gh" sh install.sh
+          test -x "$dir/gh/bin/getty-bun"
+          shellcheck -s sh "$dir/gh/bin/getty-bun"
+          dash -n "$dir/gh/bin/getty-bun"
+          rm -rf "$dir"
       - name: actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12
@@ -186,10 +237,11 @@ jobs:
       - name: Starters are pure ASCII
         run: |
           # Windows PowerShell 5.1 reads a file without BOM in the ANSI code page; the sh
-          # starter is held to the same rule.
+          # starter is held to the same rule, and so are the installers, which carry the
+          # launcher copies (install.ps1 is saved and run by PowerShell the same way).
           status=0
           for f in bootstrap/getty-bun.ps1 bootstrap/getty-bun.sh bootstrap/getty-bun.cmd \
-                   skills/getty-bun-install/bootstrap/getty-bun.cmd; do
+                   skills/getty-bun-install/bootstrap/getty-bun.cmd install.sh install.ps1; do
             if LC_ALL=C grep -nP '[^\x00-\x7F]' "$f"; then
               echo "$f contains non-ASCII bytes" >&2
               status=1
@@ -207,6 +259,10 @@ jobs:
         env:
           # The Bun the starters pin (bootstrap/versions.json); separate from the harness Bun.
           PIN_VERSION: "1.4.5"
+      - name: Installers match the starters
+        # install.sh and install.ps1 (text and exec bit) equal a fresh render of the starters
+        # and package.json's version (ADR 0017).
+        run: bun bootstrap/render-launcher.ts --check
       - name: Install template matches the starters
         # The generated .njk files are current (text and exec bit) ...
         run: bun bootstrap/render-template.ts --check
@@ -224,7 +280,7 @@ jobs:
     # exists for.
     name: real download (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

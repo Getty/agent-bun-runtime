@@ -12,6 +12,11 @@
 # belongs to the entry; every starter failure is one "getty-bun: " line on stderr and
 # exit 1 (run-mcp: the line, then the stub server; without awk the line and exit 1).
 #
+# The user launcher <GETTY_HOME>/bin/getty-bun is this file with launcher_release set
+# (bootstrap/render-launcher.ts, ADR 0017):
+#
+#   getty-bun <file> [args...] | status | ensure | --version | --help
+#
 # >>> getty-bun pin: generated, do not edit >>>
 # version 1.4.5
 # target linux-x64 bun-linux-x64.zip 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb bun-linux-x64/bun
@@ -26,13 +31,19 @@
 default_mirror=https://github.com/oven-sh/bun/releases/download
 nl='
 '
+# Launcher mode: the release of Getty/agent-bun-runtime in the generated launcher, which
+# bootstrap/render-launcher.ts sets; empty in every starter, which takes no launcher branch.
+launcher_release=
+# The PowerShell launcher beside the sh launcher, which forwards to it under Git Bash.
+launcher_ps1=getty-bun-launcher.ps1
+launcher_usage='usage: getty-bun <file> [args...] | status | ensure | --version | --help'
 
 # run-mcp: a host that sees its MCP server end before initialize may block it (Claude
 # Code: about 15 minutes), so in that mode every failure becomes the stub server below
 # (except without awk: the line, then exit 1).
 mcp=
 pin_version=
-if [ "${1-}" = run-mcp ]; then mcp=1; fi
+if [ "${1-}" = run-mcp ] && [ -z "$launcher_release" ]; then mcp=1; fi
 
 fail() {
   printf 'getty-bun: %s\n' "$1" >&2
@@ -41,6 +52,7 @@ fail() {
 }
 
 usage() {
+  if [ -n "$launcher_release" ]; then fail "$launcher_usage"; fi
   fail "usage: getty-bun.sh run <entry> [args...] | run-ready <entry> [args...] | run-mcp <entry> [args...] | ensure | status"
 }
 
@@ -151,10 +163,27 @@ mcp_stub() {
 # gets an empty pipe instead, and its exit code becomes this shell's. Must not return.
 forward_to_powershell() {
   _ps1=${0%.sh}.ps1
+  if [ -n "$launcher_release" ]; then
+    case $0 in
+      */*) _ps1=${0%/*}/$launcher_ps1 ;;
+      *) _ps1=$launcher_ps1 ;;
+    esac
+  fi
   [ -f "$_ps1" ] || fail "under $os this starter forwards to $(one_line "$_ps1"), which is missing"
   command -v cygpath >/dev/null 2>&1 || fail "under $os this starter needs cygpath to forward to $(one_line "$_ps1")"
   _ps1w=$(cygpath -w -a -- "$_ps1" 2>/dev/null) || _ps1w=
   [ -n "$_ps1w" ] || fail "cygpath cannot convert $(one_line "$_ps1") to a Windows path"
+  # The launcher's file: an absolute POSIX path becomes a Windows one; a relative one stays.
+  if [ -n "$launcher_release" ]; then
+    case ${1-} in
+      /*)
+        _f=$(cygpath -w -- "$1" 2>/dev/null) || _f=
+        [ -n "$_f" ] || fail "cygpath cannot convert $(one_line "$1") to a Windows path"
+        shift
+        set -- "$_f" "$@"
+        ;;
+    esac
+  fi
   # Windows PowerShell 5.1 by its fixed path; SYSTEMROOT is a Windows path.
   _ps=
   _sr=${SYSTEMROOT:-${SystemRoot-}}
@@ -1362,6 +1391,36 @@ esac
 
 cmd=${1-}
 entry=
+if [ -n "$launcher_release" ]; then
+  # A first argument with a slash or backslash or ending in .js is a file, relative to the
+  # cwd or absolute, which runs as run runs an entry, by its absolute path; else a word.
+  case $cmd in
+    */* | *\\* | *.js)
+      if [ ! -f "$1" ] || [ ! -r "$1" ]; then
+        fail "$(one_line "$1") is not a readable regular file"
+      fi
+      case $1 in
+        /*) _f=$1 ;;
+        *) _f=${PWD%/}/$1 ;;
+      esac
+      shift
+      set -- run "$_f" "$@"
+      cmd=run
+      ;;
+    --help | --version) [ "$#" -eq 1 ] || usage ;;
+    ensure | status) ;;
+    *) usage ;;
+  esac
+  if [ "$cmd" = --help ]; then
+    printf '%s\n' "$launcher_usage"
+    exit 0
+  fi
+  if [ "$cmd" = --version ]; then
+    read_pin
+    printf 'getty-bun %s bun %s\n' "$launcher_release" "$pin_version"
+    exit 0
+  fi
+fi
 case $cmd in
   run | run-ready | run-mcp)
     [ "$#" -ge 2 ] || fail "usage: getty-bun.sh $cmd <entry> [args...]"
@@ -1447,16 +1506,20 @@ case $cmd in
 esac
 
 # run, run-ready, run-mcp: the consumer root is the parent of this starter's directory,
-# never the cwd.
-case $0 in
-  */*) _d=${0%/*} ;;
-  *) _d=. ;;
-esac
-self_dir=$(CDPATH='' cd -- "$_d" 2>/dev/null && pwd) || fail "cannot locate the directory of $0"
-root=${self_dir%/*}
-case $root in
-  *[[:cntrl:]]*) fail "the consumer root $self_dir/.. contains control characters" ;;
-esac
+# never the cwd. The launcher has none: its entry is an absolute path (above).
+entry_path=$entry
+if [ -z "$launcher_release" ]; then
+  case $0 in
+    */*) _d=${0%/*} ;;
+    *) _d=. ;;
+  esac
+  self_dir=$(CDPATH='' cd -- "$_d" 2>/dev/null && pwd) || fail "cannot locate the directory of $0"
+  root=${self_dir%/*}
+  case $root in
+    *[[:cntrl:]]*) fail "the consumer root $self_dir/.. contains control characters" ;;
+  esac
+  entry_path=$root/$entry
+fi
 if [ "$cmd" = run-ready ]; then
   # Never installs: no lock, no staging, no download.
   slot_state
@@ -1484,4 +1547,4 @@ fi
 # with nothing to create. --no-env-file skips .env, .env.local, .env.<NODE_ENV>.
 # BUN_OPTIONS and the variables beside it are unset in main (kept as GETTY_BUN_ORIG_*). Entry arguments follow the
 # entry path untouched.
-exec "$slot/bin/bun" --no-install --config=/dev/null --no-env-file "$root/$entry" "$@"
+exec "$slot/bin/bun" --no-install --config=/dev/null --no-env-file "$entry_path" "$@"

@@ -13,6 +13,11 @@
 # is one "getty-bun: " line on stderr and exit 1. Keep this file pure ASCII with LF line
 # endings: Windows PowerShell 5.1 reads a file without BOM in the ANSI code page.
 #
+# The user launcher <GETTY_HOME>\bin\getty-bun-launcher.ps1, which getty-bun.cmd beside it
+# runs, is this file with $launcherRelease set (bootstrap/render-launcher.ts, ADR 0017):
+#
+#   getty-bun <file> [args...] | status | ensure | --version | --help
+#
 # >>> getty-bun pin: generated, do not edit >>>
 # version 1.4.5
 # target linux-x64 bun-linux-x64.zip 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb bun-linux-x64/bun
@@ -26,6 +31,9 @@
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# Launcher mode: the release of Getty/agent-bun-runtime in the generated launcher, which
+# bootstrap/render-launcher.ts sets; empty in every starter, which takes no launcher branch.
+$launcherRelease = ''
 
 # --- failures and output -----------------------------------------------------------
 
@@ -985,7 +993,39 @@ function Invoke-GettyBun([string]$ScriptPath, [string[]]$Argv) {
     if ($Argv.Count -gt 0) { $command = $Argv[0] }
     # No file name: under Git Bash the user called getty-bun.sh, which forwards here.
     $usage = 'usage: run <entry> [args...] | run-ready <entry> [args...] | run-mcp <entry> [args...] (not on Windows) | ensure | status'
-    if ($command -ceq 'run' -or $command -ceq 'run-ready') {
+    $entryIsAbsolute = $false
+    if ($launcherRelease.Length -gt 0) {
+        $usage = 'usage: getty-bun <file> [args...] | status | ensure | --version | --help'
+        # A first argument with a slash or backslash or ending in .js is a file, relative to
+        # the process's working directory (Bun's too) or absolute, which runs as run runs an
+        # entry, by its absolute path; else a word. Exists is false for a directory.
+        if ($command.Contains('/') -or $command.Contains('\') -or $command.EndsWith('.js', [System.StringComparison]::Ordinal)) {
+            $notFile = (ConvertTo-OneLine $command) + ' is not a readable regular file'
+            if (-not [System.IO.File]::Exists($command)) { Fail $notFile }
+            $file = $null
+            try {
+                $file = [System.IO.Path]::GetFullPath($command)
+                [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete').Dispose()
+            } catch { $file = $null }
+            if ($null -eq $file) { Fail $notFile }
+            $rest = @()
+            if ($Argv.Count -gt 1) { $rest = @($Argv[1..($Argv.Count - 1)]) }
+            $Argv = @('run', $file) + $rest
+            $command = 'run'
+            $entryIsAbsolute = $true
+        } elseif ($command -ceq '--help' -or $command -ceq '--version') {
+            if ($Argv.Count -ne 1) { Fail $usage }
+            if ($command -ceq '--help') {
+                Write-Bytes ([Console]::OpenStandardOutput()) $usage
+                return 0
+            }
+            $pin = Read-Pin $ScriptPath
+            Write-Bytes ([Console]::OpenStandardOutput()) ('getty-bun ' + $launcherRelease + ' bun ' + $pin.version)
+            return 0
+        } elseif (($command -cne 'ensure' -and $command -cne 'status') -or $Argv.Count -ne 1) {
+            Fail $usage
+        }
+    } elseif ($command -ceq 'run' -or $command -ceq 'run-ready') {
         if ($Argv.Count -lt 2) { Fail ('usage: ' + $command + ' <entry> [args...]') }
     } elseif ($command -ceq 'run-mcp') {
         # getty-bun.sh's stdio server mode; here it fails before anything else runs (k13).
@@ -1093,8 +1133,12 @@ function Invoke-GettyBun([string]$ScriptPath, [string[]]$Argv) {
     if ($command -ceq 'ensure') { return 0 }
 
     # run, run-ready: the consumer root is the parent of this starter's directory, never the cwd.
-    $root = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($ScriptPath))
-    $entry = $root + [System.IO.Path]::DirectorySeparatorChar + $Argv[1].Replace([char]'/', [System.IO.Path]::DirectorySeparatorChar)
+    # The launcher has none: its entry is an absolute path (above).
+    $entry = $Argv[1]
+    if (-not $entryIsAbsolute) {
+        $root = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetDirectoryName($ScriptPath))
+        $entry = $root + [System.IO.Path]::DirectorySeparatorChar + $Argv[1].Replace([char]'/', [System.IO.Path]::DirectorySeparatorChar)
+    }
     $rest = @()
     if ($Argv.Count -gt 2) { $rest = $Argv[2..($Argv.Count - 1)] }
     $exe = [System.IO.Path]::Combine($found.slot, 'bin', 'bun.exe')

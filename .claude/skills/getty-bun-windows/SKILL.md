@@ -188,8 +188,11 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 - Run the slot's `bun.exe` by absolute path; never look for Bun on `PATH` or in the
   working directory (claude-mem: `where` timeouts, code-page damage, a planted
   `bun.exe`). Executed: scenario 7.
-- Write no `PATH` or registry entry (Bun's `install.ps1` writes `HKCU\Environment\Path`
-  and an uninstall key); the absolute `-File` call needs neither.
+- The starter writes no `PATH` or registry entry (Bun's `install.ps1` writes `HKCU\Environment\Path`
+  and an uninstall key); the absolute `-File` call needs neither. Only the launcher's
+  `install.ps1` (ADR 0017) appends `<GETTY_HOME>\bin` to the user `Path`, keeping its
+  registry kind; tests point it at a scratch key with `GETTY_BUN_TEST_PATH_KEY`, never at
+  the real `HKCU\Environment`.
 - Test spaces and non-ASCII characters in `GETTY_HOME` and in the consumer root (an old
   briefing bug on a non-ASCII home). Keep staging ids short (MAX_PATH).
 - Git Bash, MSYS, Cygwin: `getty-bun.sh` forwards to this script (paths through

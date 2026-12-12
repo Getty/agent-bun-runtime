@@ -14,6 +14,7 @@ interface: [docs/plan.md](../docs/plan.md), "Starter interface (MVP)". Decisions
 | `getty-bun.sh`, `getty-bun.ps1` | The starters (POSIX `sh` on Linux and macOS, Windows PowerShell 5.1 and 7); each carries one pin block |
 | `getty-bun.cmd` | The polyglot for Claude Code hooks in shell form (below, "Polyglot"); it carries no pin block |
 | `render-template.ts` | Generates the starters of the skilletor template `getty-bun-install` (`skills/getty-bun-install/bootstrap/*.njk`) from the starters and the whole table and copies `getty-bun.cmd` there, or checks them |
+| `render-launcher.ts` | Generates the one-line installer `install.sh` at the repository root, which carries the user launcher `getty-bun` (below, "Launcher"), or checks it |
 
 This README is the contract the starters and the scenario suite code against: the table
 fields, the pin block format, the render CLI, the receipt and the `.installing` record
@@ -379,6 +380,331 @@ mkdir -p .dev/njk && (cd .dev/njk && echo '{"private":true}' >package.json && ..
 ```
 
 Exit 0 when everything holds; otherwise 1 with one `getty-bun: ` stderr line per finding.
+
+## Launcher
+
+The user launcher `getty-bun` is a command on PATH for callers without a consumer root:
+skill scripts and a tool's bundle run by hand
+([ADR 0017](../docs/adr/0017-user-launcher-on-path.md)). Plugins keep their committed
+starters; nothing in a plugin changes. The POSIX side comes first; Windows follows in
+"Windows launcher".
+
+### Launcher mode in `getty-bun.sh`
+
+The launcher is `getty-bun.sh` itself, with one line changed: `launcher_release=` (empty
+in every starter, so a starter takes no launcher branch) becomes
+`launcher_release=<release>`, `package.json`'s `version` at the render. Pin block, install,
+lock, slot, Bun flags and the variable cleanup with its `GETTY_BUN_ORIG_*` copies are the
+starter's code; the launcher carries the pin of the repository's starter at its release
+and nothing selects another. The launcher-mode code is part of every plugin's starter
+through the `getty-bun-install` template, unused there.
+
+```
+getty-bun <file> [args...]   run <file> as run runs an entry
+getty-bun status             as the starter's status
+getty-bun ensure             as the starter's ensure
+getty-bun --version          getty-bun <release> bun <pin>, on stdout, exit 0
+getty-bun --help             the usage, on stdout, exit 0
+```
+
+- The first argument is a file when it contains `/` or `\` or ends in `.js`; otherwise it
+  is a word. A file is relative to the working directory or absolute (never to a consumer
+  root; no consumer root is computed). One that is not a readable regular file fails with
+  `getty-bun: <file> is not a readable regular file`, exit 1, before anything is read,
+  locked, staged or downloaded. Otherwise the call is `run` with the file's absolute path
+  (`$PWD/<file>` for a relative one) as the entry: Bun sees an absolute
+  `process.argv[1]`, and a file name beginning with `-` cannot become a Bun flag.
+- No argument or any other word, `run`, `run-ready` and `run-mcp` included, is
+  `getty-bun: usage: getty-bun <file> [args...] | status | ensure | --version | --help`,
+  exit 1; `run-mcp` never turns into the stub server in the launcher. Extra arguments
+  after a word are the same usage line.
+- `status` and `ensure` are the starter's, output and exit codes included; the launcher
+  and a plugin pinned to the same Bun share the slot and its lock.
+- Under Git Bash, MSYS2 and Cygwin the launcher forwards as the starter does, to the
+  PowerShell launcher beside it instead of `getty-bun.ps1`: its file name is the one
+  constant `launcher_ps1` in `getty-bun.sh` (`getty-bun-launcher.ps1`, which `install.ps1`
+  writes beside it). An absolute POSIX file argument (`/c/...`) is converted with
+  `cygpath -w` first; a relative one, and every other argument, passes unchanged.
+
+### Install: `install.sh`
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh
+```
+
+`install.sh` at the repository root carries the launcher in a quoted here-document, so the
+one download is all it needs; it runs from a function call on its last line, so a
+download cut short runs nothing, and it reads nothing from stdin, which is the script
+itself. `GETTY_HOME` as in the starters (absolute; default `$HOME/.getty`). It:
+
+1. exits 1 with one line naming `install.ps1` under Git Bash, MSYS2 and Cygwin (`uname -s`
+   as the starter matches it, or `MSYSTEM` when there is no `uname`), writing nothing;
+2. writes the launcher to `<GETTY_HOME>/bin/.getty-bun.<pid>.tmp`, mode 755, and renames
+   it over `<GETTY_HOME>/bin/getty-bun`, replacing a previous launcher (a directory there
+   fails, left alone);
+3. puts it on PATH: nothing more when `<GETTY_HOME>/bin` is on `PATH`; else, when
+   `$HOME/.local/bin` is on `PATH`, a symbolic link `~/.local/bin/getty-bun` to the
+   launcher (one that already points there is kept; any other file or link there is left
+   alone and named in one `getty-bun: ` line, exit 1, the launcher already written); else
+   it prints `export PATH="<GETTY_HOME>/bin:$PATH"` for the shell's startup file and
+   edits nothing.
+
+It does not install Bun: the first `getty-bun <file>` or `getty-bun ensure` does. Output
+is a few lines on stdout, failures one `getty-bun: ` line on stderr with exit 1; the last
+line names what to run next (`getty-bun status`, in a new shell where PATH must change).
+An older `install.sh` replaces a newer launcher. Uninstall: remove
+`<GETTY_HOME>/bin/getty-bun` and the `~/.local/bin/getty-bun` link or the startup-file line;
+the slots stay, shared with plugins.
+
+### Windows launcher
+
+`install.ps1` writes three files into `<GETTY_HOME>\bin`:
+
+| File | Found by | What it is |
+|---|---|---|
+| `getty-bun.cmd` | `cmd.exe`, PowerShell (`PATHEXT`) | runs the PowerShell launcher, CRLF |
+| `getty-bun-launcher.ps1` | nothing on its own | `getty-bun.ps1` in launcher mode |
+| `getty-bun` | Git Bash, MSYS2, Cygwin | the sh launcher, which forwards to the `.ps1` |
+
+Launcher mode in `getty-bun.ps1` is switched on as in `getty-bun.sh`: one line,
+`$launcherRelease = ''` in every starter, becomes `$launcherRelease = '<release>'` in the
+generated copy. The words, the file rule, the usage line and the
+`<file> is not a readable regular file` line are the POSIX launcher's (above), checked at
+the top of `Invoke-GettyBun` before the variable cleanup, any read of `GETTY_HOME` or any
+lock. A file is resolved with `[System.IO.Path]::GetFullPath` against the process's working
+directory, which is the one Bun inherits; it must exist as a file (`File.Exists` is false for
+a directory) and open for reading. Then the call is `run` with that absolute path as the
+entry and no consumer root: same lock, slot, Bun flags, variable cleanup and
+`GETTY_BUN_ORIG_*` copies, the `CreateNoWindow` start of `bun.exe` with the raw stdin and
+stdout copies, the job object, the entry's exit code. `run-mcp` is the usage line here, not
+the starter's "not supported" line. Arguments are read as the starter reads them (after
+`-File`, k51), so the starter's limits hold: no lone `-` and nothing beginning with `-:`.
+
+`getty-bun.cmd` is a plain batch file, no polyglot (the extensionless `getty-bun` serves
+the POSIX shells). The lines `cmd.exe` runs:
+
+```bat
+@echo off
+setlocal DisableDelayedExpansion
+set "GETTY_BUN_CMD_DIR="
+call :getty_bun_cmd_dir
+if not defined GETTY_BUN_CMD_DIR exit /b 1
+set "GETTY_BUN_CMD_DIR=" & "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%GETTY_BUN_CMD_DIR%getty-bun-launcher.ps1" %*
+exit /b
+:getty_bun_cmd_dir
+if not defined SystemRoot (>&2 echo getty-bun: SystemRoot is not set; getty-bun.cmd runs Windows PowerShell from its System32& exit /b)
+if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it as getty-bun, unquoted, or by its full path& exit /b)
+if not exist "%~dp0getty-bun-launcher.ps1" (>&2 echo getty-bun: getty-bun-launcher.ps1 is missing beside getty-bun.cmd; run install.ps1 again& exit /b)
+set "GETTY_BUN_CMD_DIR=%~dp0"
+exit /b
+```
+
+followed by `rem` lines naming the release and the pin. Windows PowerShell 5.1 by its
+absolute path, as in the polyglot: `cmd.exe` looks for a bare `powershell.exe` in the
+working directory first. Why each part:
+
+- *The same bytes in every release.* `cmd.exe` reads a running batch file by name, one line
+  at a time, from the byte offset where the previous line ended, so a file replaced while
+  PowerShell runs is read on from the old offset. `install.ps1` replaces `getty-bun.cmd`,
+  so every line above, up to the last `exit /b`, is a constant of
+  `bootstrap/render-launcher.ts` with nothing from `package.json` or the pin in it, and the
+  comments that do carry them come after it: a reinstall while a launcher runs leaves
+  `exit /b` at the offset `cmd.exe` resumes at. A release that changes these lines moves
+  that offset, and a `.cmd` running across that one update can read mid-line (a
+  `cmd.exe` error, exit 9009 instead of the entry's code). (Derived from users' reports of
+  `cmd.exe` re-reading a running batch file at its saved offset; no documentation cited;
+  not checked on Windows.)
+- *Its own directory.* Started by a quoted bare name (`"getty-bun" x.js`) from another
+  directory, `cmd.exe` gives `%~dp0` in the main body the working directory, a known
+  `cmd.exe` bug; that would run a `getty-bun-launcher.ps1` lying in the user's project with
+  `-ExecutionPolicy Bypass`. In a called label (`call :getty_bun_cmd_dir`) `cmd.exe`
+  computes the batch file's path again and `%~dp0` names its real directory (documented by
+  users as the workaround, Microsoft Q&A "how to get my own path in a batch file"; not
+  checked on Windows). Should that fail too, the subroutine fails closed: it sets
+  `GETTY_BUN_CMD_DIR` only when `getty-bun.cmd` and `getty-bun-launcher.ps1` are both in
+  that directory, else one `getty-bun: ` line and exit 1. What stays: a directory holding
+  both files, which a bare `getty-bun` in `cmd.exe` would run anyway (`cmd.exe` looks in
+  the working directory first).
+- *No variable left behind.* `setlocal` restores a `GETTY_BUN_CMD_DIR` of the caller's
+  after the run; on the PowerShell line the variable is cleared before PowerShell starts
+  (`cmd.exe` expands the whole line first), so neither PowerShell nor Bun sees it.
+- *Exit code.* `exit /b` without a number keeps the `ERRORLEVEL` PowerShell set
+  (documented by SS64, "EXIT"; not checked on Windows); `exit /b %ERRORLEVEL%` would read
+  a variable named `ERRORLEVEL` from the environment instead, where one is set.
+- *`DisableDelayedExpansion`.* A `!` in the directory or in the arguments stays a `!`
+  under `cmd /v:on` or the `DelayedExpansion` registry value too.
+- *`SystemRoot`.* In a batch file an unset `%SystemRoot%` expands to nothing, which would
+  make the path `\System32\...\powershell.exe` on the current drive, a directory a
+  standard user may be able to create at `C:\` (its default ACL; derived, not checked);
+  the subroutine fails with one line and exit 1 instead (not checked on Windows).
+- *CRLF.* `install.ps1` writes it with CRLF: `cmd.exe`'s label search (`call :label`)
+  is unreliable in an LF-only batch file.
+
+No window: the caller's console process runs `cmd.exe`, which runs PowerShell in the same
+console, which starts `bun.exe` with `UseShellExecute = $false` and `CreateNoWindow = $true`
+(ADR 0017, "No window on Windows"; source-checked, not checked on a desktop). It needs
+`cmd.exe`'s command extensions (on by default; `%~dp0`, `call :label` and `if defined` need
+them). Limits, all of `cmd.exe`, PowerShell or the caller, not of the launcher, none
+checked on Windows unless marked:
+
+- a batch file that calls `getty-bun` must use `call getty-bun ...`, or it does not go on
+  after it (any `.cmd` command, `npm` too);
+- *AutoRun:* PowerShell starts a `.cmd` as `cmd.exe /c`, without `/d`, so a
+  `Command Processor\AutoRun` registry value (`conda init` writes one) runs first; its
+  output lands on the launcher's stdout ahead of the script's, and a `cd` in it changes
+  the directory a relative file is resolved against (derived from `cmd /?`, as for the
+  polyglot);
+- *UNC working directory:* with the current directory on `\\server\share\...`, `cmd.exe`
+  warns and switches to the Windows directory, so a relative file is looked up there and
+  fails with `<file> is not a readable regular file`, and the script's working directory
+  is not the caller's (derived from `cmd.exe`'s documented behavior);
+- *`SystemRoot` unset:* one `getty-bun: SystemRoot is not set ...` line, exit 1 (above);
+- *`%NAME%` in arguments:* `cmd.exe` expands `%NAME%` in `%*` when `NAME` is set, inside
+  double quotes too, as with any batch file; `%` cannot be passed literally;
+- `cmd.exe` expands `%*` as it reads it: arguments with `&`, `|`, `<`, `>` or `^` reach it
+  quoted from cmd and from PowerShell only when they also hold a blank (PowerShell quotes
+  only those), as with any batch file. So from PowerShell an argument without a blank
+  reaches `cmd.exe` unquoted and runs as `cmd.exe` syntax: `getty-bun x.js 'a&calc'`
+  starts `calc`. Never pass untrusted text as arguments to a bare `getty-bun` from
+  PowerShell; pass data through a file or stdin (derived, not checked);
+- *embedded double quotes:* PowerShell passes arguments to a `.cmd` the legacy way (pwsh
+  7.3 and later too, `PSNativeCommandArgumentPassing`), so a `"` inside an argument
+  reaches `cmd.exe` unescaped and the argument splits or merges with its neighbours;
+- *`'--%'` and `'-Command x'` from PowerShell:* through the polyglot's batch side from a
+  PowerShell session `'--%'` did not reach the entry and `'-Command x'` arrived as two
+  arguments (executed for the polyglot, CI 46031834399 and 46035250753); the same native
+  passing applies to `getty-bun.cmd` (derived), and `launcher.test.ts` leaves both out;
+- Windows PowerShell 5.1 drops an empty argument (`''`) before it reaches any native
+  command, the `.cmd` included;
+- *stdin from a PowerShell 5.1 pipeline:* `'text' | getty-bun x.js` in Windows PowerShell
+  5.1 encodes the text with `$OutputEncoding` (ASCII by default: non-ASCII becomes `?`)
+  before `cmd.exe` gets it; pwsh 7 uses UTF-8; a host that writes the bytes itself is not
+  affected;
+- *Group Policy:* an execution policy set by Group Policy (`MachinePolicy`, `UserPolicy`)
+  overrides `-ExecutionPolicy Bypass` (documented, about_Execution_Policies); if it is
+  `AllSigned` or turns scripts off, the unsigned PowerShell launcher does not run;
+- Ctrl+C in an interactive `cmd.exe` asks "Terminate batch job (Y/N)?" after PowerShell has
+  ended; it does not reach Bun (`CreateNoWindow`, "Windows starter").
+
+Which file a bare `getty-bun` runs: PowerShell runs a `.ps1` before a `.cmd` of the same
+base name in the same `PATH` directory, and refuses it under the client default execution
+policy `Restricted` (npm's `npm.ps1` error), so the PowerShell launcher has another base
+name and a bare `getty-bun` finds only `getty-bun.cmd` through `PATHEXT`. Neither
+`cmd.exe` nor PowerShell runs an extensionless file found on `PATH` (they try the name with
+each `PATHEXT` extension; npm and VS Code ship the same pair, `npm` and `npm.cmd`, `code`
+and `code.cmd`); Git Bash runs only the extensionless `getty-bun` (MSYS adds `.exe`, never
+`.cmd`). Evidence: documented only that PowerShell on Windows treats the `PATHEXT`
+extensions as executable (about_Command_Precedence, "Run external executables", checked
+2026-12-12); the `.ps1` precedence (ADR 0017, npm's `npm.ps1` error) and the extensionless
+file being skipped are derived from that and the npm and VS Code layouts, not executed.
+On Windows not checked yet; CI rows: `bootstrap/test/launcher.test.ts`, "launcher on
+Windows" (`Get-Command getty-bun` and a bare `getty-bun --version` under `Restricted`,
+Windows PowerShell 5.1 and pwsh 7 legs; k106, k107), not run for this candidate.
+
+### Install: `install.ps1`
+
+```powershell
+irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+```
+
+Windows PowerShell 5.1 on a .NET Framework that offers no TLS 1.2 by default fails that
+`irm`; then add TLS 1.2 to the session first (derived, not checked: the starter adds it
+for its own download, "Windows starter", and the one-liner cannot):
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+```
+
+`install.ps1` at the repository root carries the three files in single-quoted here-strings
+(a line of a starter that would end one, `'@` at its start, is carried with a leading `#`
+and written back without it), so the one download is all it needs. `iex` runs it as a
+string in the caller's session, so everything is one script block (no variable or function
+stays behind in the session), a failure never ends the session (`exit 1` only when the file
+runs as a script, `-File` or `& .\install.ps1`, told by the script block's file name), and a
+download cut short does not parse. Windows PowerShell 5.1 or PowerShell 7, Windows only:
+elsewhere one `getty-bun: ` line names `install.sh`. `GETTY_HOME` as in the starter (its
+`Get-GettyHome`, copied by the render; default: the user profile's `.getty`). It:
+
+1. writes each file to `<GETTY_HOME>\bin\.<name>.<pid>.tmp` (ASCII; the `.ps1` and the sh
+   launcher with LF, the `.cmd` with CRLF) and moves it over a previous one with
+   `File.Replace` (a copy over it where `Replace` fails: FAT, some shares), the `.cmd`
+   last; a directory there fails, left alone. PowerShell reads the whole `.ps1` launcher
+   when it starts, so a running one is not affected; `cmd.exe` re-reads a running
+   `getty-bun.cmd`, whose lines up to its last `exit /b` are the same in every release
+   ("Windows launcher"); whether a running sh launcher under Git Bash keeps reading its old
+   file: not checked;
+2. appends `<GETTY_HOME>\bin` to the user `Path` in `HKCU\Environment` when no entry
+   names it (an entry matches once environment variables are expanded, quotes and trailing
+   backslashes dropped, case ignored): the raw value read with
+   `DoNotExpandEnvironmentNames` and written back with its own type, so `REG_EXPAND_SZ`
+   stays and `%USERPROFILE%\...` entries stay unexpanded, never through
+   `[Environment]::SetEnvironmentVariable(..., 'User')`, which writes the expanded value;
+   a missing value is created as `REG_EXPAND_SZ`, any type but a string fails, left alone;
+3. after a change, broadcasts `WM_SETTINGCHANGE` "Environment" with `SendMessageTimeout`
+   (`SMTO_ABORTIFHUNG`, a 5 s timeout per window, so the whole broadcast can take longer
+   when several windows are slow; through `Add-Type`, best effort, no window), so Explorer
+   and what it starts from then on see the new `Path`;
+4. appends the directory to this session's `$env:Path` when missing.
+
+It does not install Bun. Output: a few lines on the host (`Write-Host`), the last
+`Open a new terminal and run: getty-bun status` after a `Path` change, else
+`Run next: getty-bun status`; a failure is one `getty-bun: ` line on the host's error
+output. It sets `$global:LASTEXITCODE` to 1 after a failure and to 0 after success, so a
+caller of `irm ... | iex`, where `$?` stays true and nothing exits, can test it. For tests only, `GETTY_BUN_TEST_PATH_KEY` names a key under `HKCU` (for example
+`Software\GettyBunTest\Environment`, created when missing) whose `Path` value is edited
+instead of `HKCU\Environment`'s; the broadcast still happens after a change. Uninstall:
+remove `getty-bun.cmd`, `getty-bun-launcher.ps1` and `getty-bun` from `<GETTY_HOME>\bin`,
+and the `<GETTY_HOME>\bin` entry from the user `Path` (Settings, "Edit environment
+variables for your account"); the slots stay, shared with plugins.
+
+Evidence: PowerShell 7.7.1 on Linux x64 (syntax and what runs there, not 5.1, not
+Windows): `getty-bun.ps1`, the generated launcher and `install.ps1` parse; the launcher's
+words, usage lines and file checks (missing, a directory, unreadable) executed; a run of
+the launcher against a planted slot holding a Linux Bun 1.4.5 (`GETTY_HOME` a `\\h`
+directory name, `PROCESSOR_ARCHITECTURE=AMD64`): absolute `process.argv[1]` for relative,
+`../` and absolute files, arguments with blanks and an empty one, the caller's cwd, stdin
+passed, exit code 7, `BUN_OPTIONS` removed and kept as `GETTY_BUN_ORIG_BUN_OPTIONS`; the
+same through the sh launcher's Git Bash forwarding with a fake `uname`, `cygpath` and
+`powershell.exe`; `install.ps1` off Windows refusing with one line (exit 1 as `-File`, the
+session going on under `iex`, nothing left in it); a copy with the Windows check removed
+wrote the three files byte for byte as rendered (the `.cmd` with CRLF) and replaced them on
+a second run. Not checked yet: anything on Windows (the `.cmd`, its own-directory check
+and exit code, the registry edit, the broadcast, which file a bare `getty-bun` runs,
+`$LASTEXITCODE` under `iex`, Windows PowerShell 5.1). CI rows: `bootstrap/test/install.test.ts`,
+"install.ps1", and `bootstrap/test/launcher.test.ts`, "launcher on Windows" and the
+`cmd.exe` and PowerShell routes, on the Windows PowerShell 5.1 and pwsh 7 legs (k106,
+k107); no CI run of this candidate exists. A desktop session (windows-developer): not
+checked.
+
+### Render: `render-launcher.ts`
+
+```
+bun bootstrap/render-launcher.ts [--check]
+```
+
+Writes `install.sh` (mode 755) from `getty-bun.sh` and `install.ps1` (mode 644) from
+`getty-bun.ps1` and `getty-bun.sh`, both with `package.json`; `--check` writes nothing and
+exits 1 when one differs from a fresh render (bytes or exec bit), the gate against drift.
+Every failure is one `getty-bun: ` stderr line and exit 1: a starter without exactly one
+`launcher_release=` or `$launcherRelease = ''` line, `getty-bun.sh` without the line
+`launcher_ps1=getty-bun-launcher.ps1`, a malformed `package.json` version or pin version
+line, two starters pinning different Bun versions, a starter that is not plain ASCII,
+holds a carriage return, lacks a final newline, contains the here-document's end line or a
+line beginning with `#'@`, or a `getty-bun.ps1` function `install.ps1` copies (`Fail`,
+`Get-Cause`, `ConvertTo-OneLine`, `Test-AbsolutePath`, `Get-GettyHome`) that is missing.
+The outputs are one list in the script (`OUTPUTS`). The module exports `release()`,
+`pinVersion()`, `shLauncher()`, `installSh()`, `psLauncher()`, `cmdLauncher()` (release and
+pin as optional parameters, so a test can compare two renders), `psFunction()` and
+`installPs1()` for tests.
+
+Evidence: executed on Linux x64 (dash as `sh`, Bun 1.4.5 linux-x64-baseline from a local
+fixture mirror): the launcher's words, files and usage lines, `status` equal to the
+starter's, `ensure` and runs with relative and absolute files (exit code, stdout, cwd,
+`BUN_OPTIONS` removed and kept as `GETTY_BUN_ORIG_BUN_OPTIONS`, a project `bunfig.toml`
+preload not loaded), the three PATH cases, `install.sh` read from stdin by dash, bash,
+`bash --posix` and BusyBox sh, and the Git Bash forwarding with a fake `uname`, `cygpath`
+and `powershell.exe`; `shellcheck` 0.10.0 clean on `install.sh` and on the launcher it
+writes. Not checked: macOS, a real Git Bash.
 
 ## Slot and receipt
 

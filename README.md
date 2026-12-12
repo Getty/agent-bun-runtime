@@ -35,6 +35,31 @@ A plugin installs the consumer skills with skilletor, pinned to the release tag:
 
 The SDK is on npm as `@getty/agent-bun-runtime`.
 
+## The launcher
+
+Skills and tools without a plugin root run a bundled script with the user launcher
+`getty-bun` on PATH ([ADR 0017](docs/adr/0017-user-launcher-on-path.md)):
+
+```sh
+getty-bun scripts/report.js --since 7d   # the path relative to the working directory, or absolute
+getty-bun status                         # one JSON line: pin, target, slot, state
+```
+
+Install it once, then open a new terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+```
+
+The installer puts the launcher into `~/.getty/bin` (`GETTY_HOME`) and on PATH; the first
+run downloads the pinned Bun. The launcher runs a script exactly as a plugin's starter
+runs its entry, on the same per-user Bun. Plugins keep their starters. Status, error lines
+and uninstalling: skill [`getty-bun`](skills/getty-bun/SKILL.md), "Launcher".
+
 ## First hook
 
 ```ts

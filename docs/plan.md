@@ -37,6 +37,8 @@ for Codex and Claude Code; see [Changes](../Changes)) is released as 0.3.3 (tag 
 (both starters: redirects from an https mirror only to https; `getty-bun.sh` only: one line for a
 missing `uname` under Git Bash, the abort line when a signal stops the extraction; no SDK change; see
 [Changes](../Changes)) is released as 0.3.4 (tag `v0.3.4`, on npm under `latest`).
+The user launcher `getty-bun` on PATH (section "User launcher" below,
+[ADR 0017](adr/0017-user-launcher-on-path.md)) is in work after 0.3.4, not released.
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below
@@ -540,6 +542,31 @@ consumers' move in [release-0.2.1.md](release-0.2.1.md).
 - The first effect written as plain text, not JSON:
   [ADR 0012](adr/0012-release-0.2.1-compaction-and-tool-batch.md) amends ADR 0009.
 
+## User launcher
+
+Scope set by the owner on 2026-12-12 (hub brief `abr-launcher-1212`): Getty/skills moves
+its skill scripts from Python to getty-bun, and a skill names one line per script,
+`getty-bun scripts/<name>.js [args]`. Design in
+[ADR 0017](adr/0017-user-launcher-on-path.md); cards `k104` (POSIX launcher, `install.sh`,
+the render), `k105` (Windows: `getty-bun.cmd`, the PowerShell launcher, Git Bash,
+`install.ps1`), `k106` (scenarios against the launcher and the installers), `k107` (CI),
+`k108` (the `windowsHide` rule in `getty-bun-integration`).
+
+- `getty-bun <file> [args...]`, `status`, `ensure`, `--version`, `--help`; the file is
+  relative to the working directory or absolute; otherwise `run`'s behavior, slots and
+  lock.
+- One pin per launcher, the starters' pin at its release; no version table, no header
+  in the bundle.
+- `install.sh` and `install.ps1` at the repository root, generated with the launcher from
+  the starters and checked in CI; they write `<GETTY_HOME>/bin` and put it on PATH
+  (`~/.local/bin` link or a printed startup line; the Windows user `Path`), never install
+  Bun.
+- Plugins do not change and do not create the launcher; `contractVersion` stays 1.
+- Gate: the bootstrap suite, launcher scenarios included, green on every scenario leg
+  (linux-x64, linux-arm64, both macOS, Windows `powershell` and `pwsh`), and the render
+  checks. A desktop measurement on Windows (no window, cost per call) goes to the
+  windows-developer hub and is not a gate.
+
 ## Open decisions (owner)
 
 - **Claude Code on Windows** was decided on 2026-11-27: a dot-sourced `.cmd` polyglot in
@@ -567,6 +594,8 @@ consumers' move in [release-0.2.1.md](release-0.2.1.md).
 
 ## Decided
 
+- User launcher `getty-bun` on PATH, one-line install, one Bun pin per launcher, no
+  window on Windows: owner, 2026-12-12 ([ADR 0017](adr/0017-user-launcher-on-path.md)).
 - Claude Code on Windows: the `.cmd` polyglot, option (b) of skilletor F2, owner,
   2026-11-27 ([ADR 0010](adr/0010-claude-code-on-windows-cmd-polyglot.md)).
 - Bun pin: 1.4.5 (latest stable, 2026-11-19), confirmed by the owner on 2026-11-25

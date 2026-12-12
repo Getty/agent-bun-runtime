@@ -71,6 +71,14 @@ host. Never claim that a host ran your hooks unless you observed it.
   `--config=<empty file> --no-env-file` (and `--no-install`) and delete the same
   variables from its environment. Never PATH, a `current` link, `bun upgrade`,
   `bunx`, or a shebang.
+- **No window on Windows.** An entry run through getty-bun (a starter, or the user launcher
+  `getty-bun <file>` of ADR 0017, after 0.3.4) sets `windowsHide: true` on every child it
+  starts (`Bun.spawn`, `Bun.spawnSync`, `node:child_process` `spawn`, `execFile`, `exec`
+  and their sync forms) and on Windows never passes `detached: true`. Call the starter or
+  launcher directly from the agent's shell, never through `Start-Process`, `start`,
+  `cmd /c start`, `-WindowStyle Hidden` or `wscript`
+  ([dependencies-and-execution.md](references/dependencies-and-execution.md), "No window
+  on Windows").
 - stdout belongs to the entry (one encoded effect, JSON or for `compaction-instructions` plain text, written once by `main()`); every diagnostic
   goes to stderr. The starter exits 1 for its own failures and passes the entry's code
   through unchanged. Entry codes stay within 0–255 (a limit from Windows that holds on

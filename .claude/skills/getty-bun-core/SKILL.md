@@ -25,7 +25,8 @@ you are in and implement only that phase's gate and the MVP column; decisions ar
   involved) to a fresh temporary directory. Never touch the real `~/.getty`, `~/.codex`
   or `~/.claude`.
 - **No side effects** on the developer machine: no system packages, no PATH or profile
-  edits, no official Bun install script.
+  edits, no official Bun install script. Tests of the launcher installers (ADR 0017) run
+  them with a temporary `HOME` and `GETTY_HOME` (Windows: `GETTY_BUN_TEST_PATH_KEY`).
 
 ## Evidence
 
@@ -54,6 +55,7 @@ Bootstrap (phase 1), from the repository root:
 GETTY_BUN_TEST_STARTER=sh .dev/harness/bun test bootstrap/test   # scenarios plus render tests
 .dev/harness/bun bootstrap/render-pin.ts --table bootstrap/versions.json --version 1.4.5 \
   --check bootstrap/getty-bun.sh bootstrap/getty-bun.ps1
+.dev/harness/bun bootstrap/render-launcher.ts --check   # install.sh, install.ps1 (ADR 0017)
 dash -n bootstrap/getty-bun.sh
 ```
 

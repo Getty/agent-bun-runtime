@@ -1,6 +1,22 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - User launcher "getty-bun" on PATH for skills and tools without a plugin
+    root (ADR 0017): "getty-bun <file> [args]" runs a script as a starter's
+    run does, with status, ensure, --version and --help as words. One Bun
+    pin per launcher, the starters' pin at its release; plugins, their
+    committed starters and contractVersion 1 are unchanged. install.sh and
+    install.ps1 at the repository root are generated from the starters by
+    bootstrap/render-launcher.ts and checked in CI. They write
+    <GETTY_HOME>/bin and put it on PATH (a link in ~/.local/bin or a printed
+    startup line on POSIX, the user Path on Windows) and install no Bun.
+    On Windows the launcher is getty-bun.cmd with getty-bun-launcher.ps1,
+    plus an sh launcher for Git Bash; bun.exe starts with CreateNoWindow.
+    Both starters carry the launcher mode inert, so their behavior does not
+    change; consumers re-render. Not yet run on Windows or macOS: this
+    change has had no CI run.
+  - getty-bun-integration: a script that starts programs sets windowsHide
+    and never detached on Windows.
   - getty-bun.sh: run-mcp with neither uname nor awk on PATH (Git Bash
     started as usr\bin\bash.exe without a login shell) ends after its
     one "getty-bun: " line with exit 1, without a stub server; it was 127,

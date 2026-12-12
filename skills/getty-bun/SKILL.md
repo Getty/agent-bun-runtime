@@ -1,6 +1,6 @@
 ---
 name: getty-bun
-description: "Use when a plugin hook fails with a 'getty-bun: ' or 'agent-bun-runtime: ' line, when checking or repairing the shared Bun under ~/.getty/runtimes/bun, or when running getty-bun.sh / getty-bun.ps1 run, run-ready, run-mcp, ensure or status by hand, when a plugin's MCP server shows no tools, or setting GETTY_HOME, GETTY_BUN_MIRROR, GETTY_BUN_LOCK_WAIT or GETTY_BUN_MCP_WAIT."
+description: "Use when a plugin hook fails with a 'getty-bun: ' or 'agent-bun-runtime: ' line, when checking or repairing the shared Bun under ~/.getty/runtimes/bun, or when running getty-bun.sh / getty-bun.ps1 run, run-ready, run-mcp, ensure or status by hand, when a plugin's MCP server shows no tools, or setting GETTY_HOME, GETTY_BUN_MIRROR, GETTY_BUN_LOCK_WAIT or GETTY_BUN_MCP_WAIT, or when installing, running or removing the user launcher getty-bun on PATH (getty-bun scripts/<name>.js, install.sh, install.ps1)."
 ---
 
 # getty-bun
@@ -10,9 +10,10 @@ starters, `bootstrap/getty-bun.sh` (Linux, macOS) and `bootstrap/getty-bun.ps1` 
 each pinned to one exact Bun version, and often the polyglot `bootstrap/getty-bun.cmd`,
 which Claude Code hooks dot-source and which hands every call to one of the two. Every
 hook calls a starter; it installs that Bun on first use and runs the plugin's bundled
-entry with it. There is no `getty-bun` command on PATH and no Bun on PATH involved: the
-plugin's starters are the interface. Wiring a plugin: skill `getty-bun-install`; building
-an entry: skill `getty-bun-integration`.
+entry with it; no Bun on PATH is involved, and a plugin's starters are its interface. For
+skills and tools without a plugin root there is the user launcher `getty-bun` on PATH
+(below, "Launcher"). Wiring a plugin: skill `getty-bun-install`; building an entry: skill
+`getty-bun-integration`.
 
 ## Where the runtime lives
 
@@ -87,6 +88,89 @@ does not look inside `bin/bun`; a damaged but non-empty binary shows `ready` and
 `run`: on Linux with the shell's error (exit 126 or similar), on Windows with
 `getty-bun: cannot start <path to bun.exe>: …`, exit 1 (source-checked, not executed).
 Remove the slot for that too.
+
+## Launcher
+
+`getty-bun` on PATH runs a script on the pinned Bun for callers without a plugin root: a
+skill says `getty-bun scripts/<name>.js [args]` (agent-bun-runtime ADR 0017). It is the
+starter (`getty-bun.sh`, on Windows `getty-bun.ps1`) in launcher mode, with the starter's pin, install, lock and slots; a plugin
+and the launcher pinned to the same Bun share one slot. Plugins never use it.
+
+Install once per user (running it again updates the launcher, and with it its Bun):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex   # Windows, PowerShell 5.1 or 7
+```
+
+If Windows PowerShell 5.1 cannot fetch it (a .NET Framework without TLS 1.2 by default;
+derived, not checked), add TLS 1.2 to the session first:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+```
+
+`install.sh` writes `<GETTY_HOME>/bin/getty-bun` and puts it on PATH: nothing more when
+`<GETTY_HOME>/bin` is on `PATH`; else, with `~/.local/bin` on `PATH`, a link
+`~/.local/bin/getty-bun` to it; else it prints the line
+`export PATH="<GETTY_HOME>/bin:$PATH"` for the shell's startup file and edits nothing. It
+does not install Bun; the first run or `getty-bun ensure` does. On Windows:
+
+- `install.ps1` writes `<GETTY_HOME>\bin\getty-bun.cmd` (what a bare `getty-bun` runs in
+  `cmd.exe` and PowerShell), `getty-bun-launcher.ps1` (the PowerShell launcher the `.cmd`
+  starts with Windows PowerShell 5.1) and `getty-bun` (for Git Bash, MSYS2 and Cygwin; it
+  hands the call to the `.ps1`), replacing earlier ones.
+- It appends `<GETTY_HOME>\bin` to the user `Path` (`HKCU\Environment`, type and
+  unexpanded entries kept) when missing, tells running programs, and adds it to the
+  current session; other open terminals see it only once restarted.
+- The `.cmd` runs PowerShell in the caller's console, which starts Bun with
+  `CreateNoWindow`, so no window should open (source-checked; not checked on a desktop).
+  In a batch file write `call getty-bun ...`.
+- From PowerShell, never pass untrusted text as arguments to a bare `getty-bun`: an
+  argument without a blank reaches `cmd.exe` unquoted, so a `&`, `|`, `<`, `>` or `^` in
+  it acts as `cmd.exe` syntax (`getty-bun x.js 'a&calc'` starts `calc`). Pass data through
+  a file or stdin (derived, not checked).
+- After a failure under `iex` the session goes on and `$LASTEXITCODE` is 1 (0 after
+  success).
+
+```sh
+getty-bun scripts/<name>.js [args...]  # run the file (relative to the cwd, or absolute); installs Bun on first use
+getty-bun status                       # the starter's status JSON for the launcher's pin
+getty-bun ensure                       # install the launcher's Bun if missing
+getty-bun --version                    # getty-bun <release> bun <pin>
+getty-bun --help                       # the usage line
+```
+
+The first argument is a file when it contains `/` or `\` or ends in `.js`; Bun gets its
+absolute path, the working directory stays the caller's, stdout and the exit code are the
+script's. Lines it prints, besides the starter's own (below):
+
+- **`usage: getty-bun <file> [args...] | status | ensure | --version | --help`**, exit 1:
+  no argument, an unknown word (`run`, `run-ready` and `run-mcp` are plugin commands, not
+  launcher ones), or extra arguments after a word.
+- **`<file> is not a readable regular file`**, exit 1: the path is wrong for the working
+  directory, or names a directory; nothing was installed.
+- From `install.ps1`: **`install.ps1 installs the launcher on Windows; …`** off Windows;
+  **`the Path value in HKCU\Environment is …, not a string; …`**: the launcher is written,
+  add `<GETTY_HOME>\bin` to the user `Path` by hand; **`cannot write …`** names the file.
+- From `install.sh`: **`<~/.local/bin/getty-bun> exists and is not a link to <launcher>; it is
+  left alone …`**, exit 1 after writing the launcher: remove that file or put
+  `<GETTY_HOME>/bin` on PATH, then run it again. **`<GETTY_HOME>/bin/getty-bun is a
+  directory; it is left alone …`**, exit 1, nothing written. **`under MINGW64_NT-… install the launcher
+  from PowerShell with install.ps1: …`**: Git Bash, MSYS2 and Cygwin use `install.ps1`.
+  **`GETTY_HOME must be an absolute path …`**: as for the starters.
+- `getty-bun: command not found` (from the shell; PowerShell and cmd: "is not
+  recognized"): the launcher's directory is not on PATH yet; open a new shell after adding
+  the printed line (Windows: a new terminal after `install.ps1`).
+
+Uninstall: remove `<GETTY_HOME>/bin/getty-bun`, and the `~/.local/bin/getty-bun` link or
+the startup-file line. Windows: remove `getty-bun.cmd`, `getty-bun-launcher.ps1` and
+`getty-bun` from `<GETTY_HOME>\bin`, and the `<GETTY_HOME>\bin` entry from the user `Path`
+(Settings, "Edit environment variables for your account"). The slots under
+`runtimes/bun` stay, shared with plugins; nothing removes them.
 
 ## Environment
 
