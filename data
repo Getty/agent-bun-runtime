@@ -1,0 +1,14 @@
+---
+class: standard
+created: 2026-12-12T02:51:11Z
+id: 114
+priority: low
+status: backlog
+tags:
+- release
+- docs
+title: 'Release checklist: publish.yml now creates the GitHub release'
+updated: 2026-12-12T02:51:11Z
+---
+
+From the k112 review: docs/release-0.2.x.md creates the GitHub release by hand after the workflow. From k112 on, publish.yml creates it (notes from Changes, install.sh/install.ps1 as assets). Hand-written notes that name CI runs become a gh release edit afterwards. The next release checklist should say so.
