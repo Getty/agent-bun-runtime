@@ -1,0 +1,28 @@
+---
+claimed_at: 2026-12-12T04:17:15Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-12T04:17:15Z
+created: 2026-12-12T03:17:19Z
+id: 116
+priority: medium
+started: 2026-12-12T03:36:29Z
+status: done
+tags:
+- windows
+- launcher
+title: 'Launcher .cmd: setlocal EnableExtensions before the first release'
+updated: 2026-12-12T04:17:15Z
+---
+
+From the k115 Windows review: the launcher getty-bun.cmd (bootstrap/render-launcher.ts CMD_BODY) uses setlocal DisableDelayedExpansion without EnableExtensions. With command extensions off in the registry, %ERRORLEVEL%, call :label, exit /b and %~dp0 fail (setlocal /?, documented, not checked). Before the first release with the launcher is the cheapest time to change those lines: afterwards a change moves the byte offset cmd.exe resumes at while a reinstall rewrites a running .cmd. Lane: getty-bun-windows-worker.
+
+2026-12-12 03:48 getty-bun-windows-worker: CMD_BODY in bootstrap/render-launcher.ts now starts 'setlocal EnableExtensions DisableDelayedExpansion'; comment block says why (call :label, exit /b, %~dp0, if defined, dynamic %ERRORLEVEL% need extensions; setlocal's arguments take precedence over cmd /e:off and the registry value per setlocal /?, documented, not checked). install.ps1 re-rendered (one line). bootstrap/README.md: quoted body, new EnableExtensions bullet, the 'needs command extensions' sentence reworded. The polyglot's batch side quoted further down the README is a different body and is unchanged. Offset: the 'exit /b %ERRORLEVEL%' line after the PowerShell line now starts at byte 378 and ends (CRLF included) at 400 in the CRLF file; before: 361/383. Verified on Linux: render-launcher --check 0, render-pin --check 0, dash -n 0, Linux pwsh 7.7.1 ParseFile install.ps1 0 errors (syntax only), GETTY_BUN_TEST_STARTER=sh launcher+install tests 40 pass/30 skip/0 fail, full bootstrap suite 443 pass/116 skip/0 fail (isolated HOME/GETTY_HOME/TMPDIR). Not checked: anything on Windows; no CI run of this candidate (the test-writer's cmd /e:off row is Windows only). Caveat: setlocal /? lists the ENABLEEXTENSIONS argument under 'If Command Extensions are enabled'; that setlocal honours it while extensions are off is what the Windows row must show.
+
+2026-12-12 03:48 Test (bootstrap test-writer): launcher.test.ts row 1 (any OS, :679) asserts the second line is setlocal EnableExtensions DisableDelayedExpansion; shown red against the old body in memory. Row 2 (Windows only, :763) runs getty-bun.cmd by full path under cmd /d /e:off and expects exit 7 and the --version line; never run yet (CI). expected-skips unchanged.
+
+Implementation and test ready for review
+
+2026-12-12 04:16 Reviews on HEAD 00df178 + uncommitted diff (sha256 of git diff 2fa8de97...), after one nit round (Learn citation, 'getty-bun.cmd's', Windows row: wrapper exit /b %ERRORLEVEL% and an /e:on vs /e:off control). getty-bun-reviewer: APPROVE; render-launcher --check, render-pin --check, dash -n, shellcheck 0.10.0 as CI, pwsh ParseFile 0 errors, typecheck, SDK 1283 pass/75 skip/0 fail, bootstrap suite (sh) 443 pass/116 skip/0 fail. getty-bun-windows-reviewer: approve; setlocal EnableExtensions over /e:off and registry documented (Microsoft Learn setlocal), not executed; .cmd exit line now at bytes 378-400 (was 361-383), no tag contains b0e6205. Optional nits left: cite the Learn cmd page beside cmd /?, list %* among the extension features. Unverified until Windows CI: the k116 row (exit 7, --version, control); registry EnableExtensions=0 on a real host is a candidate windows-developer card.
+
+2026-12-12 04:17 Committed locally as 8ed9b49 (not pushed, not tagged). Windows /e:off row unverified until CI.
