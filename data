@@ -1,0 +1,16 @@
+---
+class: standard
+created: 2026-12-12T05:17:56Z
+id: 117
+priority: low
+status: backlog
+tags:
+- ci
+- windows
+- flaky
+title: 'Windows CI: k43 hygiene test left a getty-bun-test-* dir once (real download,
+  powershell)'
+updated: 2026-12-12T05:17:56Z
+---
+
+CI run 48932037826 attempt 1, job 'real download (windows powershell)': sandbox.test.ts 'two test files run together leave no getty-bun-test-* directory in TMPDIR' found one getty-bun-test-* directory left in the scratch TMPDIR. Rerun of the failed job green; no change touched the test or the harness. Probably cleanup losing to a file still held open on Windows. Watch for a second occurrence; if it repeats, make the harness cleanup retry on EBUSY/EPERM. (agent-developer, 2026-12-12)
