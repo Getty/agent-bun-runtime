@@ -1,0 +1,31 @@
+---
+claimed_at: 2026-12-12T02:15:34Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-12T02:15:34Z
+created: 2026-12-11T23:41:38Z
+id: 104
+priority: high
+started: 2026-12-11T23:42:26Z
+status: done
+tags:
+- launcher
+- bootstrap
+- posix
+title: 'Launcher: POSIX launcher mode, install.sh, render-launcher.ts'
+updated: 2026-12-12T02:15:34Z
+---
+
+ADR 0017. getty-bun.sh gains a launcher mode (switched on only in the generated copy); bootstrap/render-launcher.ts renders install.sh (repo root, self-contained, carries <GETTY_HOME>/bin/getty-bun) with --check; install.sh puts the launcher on PATH (bin on PATH / ~/.local/bin link / printed rc line). Lane: getty-bun-posix-worker. Brief abr-launcher-1212.
+
+2026-12-11 23:49 Launcher mode in getty-bun.sh: constant launcher_release= (empty in starters), set by the new bootstrap/render-launcher.ts in the launcher copy; launcher_ps1=getty-bun-launcher.ps1 is the single place for the PowerShell launcher name (k105 may change it). install.sh rendered at the repo root (heredoc launcher, run from a function call on its last line). Targeted checks green; full suite running; docs next.
+
+Done (ADR 0017, POSIX side). getty-bun.sh: launcher_release= (empty in starters) switches launcher mode in the generated copy; launcher_ps1=getty-bun-launcher.ps1 is the one name the sh launcher forwards to under Git Bash/MSYS2/Cygwin (absolute /c/... file arg via cygpath -w). bootstrap/render-launcher.ts [--check] renders install.sh (repo root, mode 755, launcher in a quoted heredoc, run from the last-line call; OUTPUTS list, install.ps1 joins it in k105). Template regenerated. Docs: bootstrap/README.md Launcher, skill getty-bun Launcher (error lines, uninstall; Windows bullets marked k105), contract.md. Checks: render-launcher/render-template/render-pin --check green; dash -n green; shellcheck 0.10.0 clean on getty-bun.sh, install.sh and the extracted launcher; GETTY_BUN_TEST_STARTER=sh bun test scenarios/render-template/hostile-cwd/entry-args: 92 pass, 19 skip (Windows-only and real-download rows), 0 fail. Open: no launcher/install.sh tests in bootstrap/test yet (test-writer lane); CI does not run render-launcher --check yet (ci-worker); macOS and real Git Bash not checked.
+
+2026-12-12 01:19 review (getty-bun-reviewer): APPROVE for the POSIX side; the plan gate (all CI scenario legs) is still open, no CI run of this tree exists. Run here on the uncommitted tree, Linux x64, harness Bun 1.4.5: render-pin, render-template and render-launcher --check exit 0; dash -n getty-bun.sh and install.sh 0; shellcheck 0.10.0 on getty-bun.sh, install.sh and the launcher install.sh writes 0; actionlint 0; bootstrap suite with sh in 5 chunks over all 34 files: 441 pass, 104 skip, 0 fail; SDK typecheck 0, bun test ./test/ 1283 pass, 75 skip, 0 fail; src unchanged. install.sh read from stdin by dash, bash and busybox sh writes byte-identical launchers; nothing in it reads stdin; the ~/.local/bin link is only created, never replaced. Should-fix (docs): contract.md:41 'Windows: k105' is a card reference, not an evidence label (Windows: not checked); skills/getty-bun/SKILL.md:122 'No window opens' is a Windows claim with no label (source-checked, not executed); ADR 0017:28-29 points to a card for plugins refreshing the launcher that is not on the board. Nits: the launcher says release 0.3.4, which has no launcher (re-render at the stamp; CI --check enforces this); bootstrap/README.md:525 and :582 read as if the CI legs had already checked it; 'getty-bun foo.ts' gives only the bare usage line. Not verified: macOS, linux-arm64, Windows, any CI run.
+
+2026-12-12 01:51 re-review (getty-bun-reviewer): APPROVE for a local commit; the plan gate (every CI scenario leg) stays open until a pushed CI run of this tree. Run here on the exact uncommitted tree, Linux x64, harness Bun 1.4.5: render-pin, render-template, render-launcher --check 0; dash -n getty-bun.sh and install.sh 0; shellcheck 0.10.0 on getty-bun.sh, install.sh and the launcher extracted from install.sh 0 (that launcher differs from getty-bun.sh only in launcher_release=0.3.4); actionlint 1.7.12 on ci.yml 0 (with shellcheck, publish.yml:130 SC2015 info, file unchanged, pre-existing); bootstrap suite with sh in 5 chunks over all 34 files: 442 pass, 115 skip, 0 fail; SDK typecheck 0, bun test ./test/ 1283 pass, 75 skip, 0 fail; src, package.json, bun.lock unchanged; no dist/. Earlier findings: contract.md:41 now labelled (nit: 'not checked, source-checked only' reads contradictory; 'source-checked, not executed'); skill getty-bun no-window line labelled; README CI claims relabelled. Should-fix (docs, main session): ADR 0017:28-29 should name card k110 as ADR 0016 names k64. Nits: ADR 0017:101-102 'are checked on the Windows CI legs' is future until a run; README:515 'which the review named' is no source; launcher says 0.3.4 until the stamp (CI --check enforces). Not verified: macOS, linux-arm64, Windows, any CI run.
+
+2026-12-12 02:08 final review (getty-bun-reviewer): APPROVE for a local commit. Run here on the exact tree (Linux x64, harness Bun 1.4.5): render-pin, render-template, render-launcher --check 0; dash -n getty-bun.sh, install.sh 0; shellcheck 0.10.0 on getty-bun.sh, install.sh, getty-bun.cmd (-s sh) and the launcher install.sh wrote into a temp HOME/GETTY_HOME 0 (launcher = starter except launcher_release=0.3.4); actionlint 1.7.12 ci.yml 0; pwsh 7.7.1 (Linux) parse of install.ps1 and getty-bun.ps1 0 errors; bootstrap suite with sh, 5 chunks over all 34 files: 442 pass, 115 skip, 0 fail; SDK typecheck 0, bun test ./test/ 1283 pass, 75 skip, 0 fail; src, package.json, bun.lock unchanged; no dist/, no temp left. Plan gate stays open until a pushed CI run (Windows, macOS, arm64 not run). ADR 0017 now names k110; README untrusted-argument warning and derived re-read label read. Open nit: launcher says 0.3.4 until the stamp (CI --check enforces).
+
+2026-12-12 02:14 Committed locally as b0e6205 (main, not pushed, not tagged). Windows and macOS have had no CI run of this change.
