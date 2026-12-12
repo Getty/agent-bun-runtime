@@ -1,0 +1,33 @@
+---
+claimed_at: 2026-12-12T04:17:25Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-12T04:17:25Z
+created: 2026-12-12T02:54:51Z
+id: 115
+priority: high
+started: 2026-12-12T02:55:15Z
+status: done
+tags:
+- windows
+- launcher
+- ci
+title: 'Windows CI red on b0e6205: launcher .cmd exit codes and install.ps1 Path'
+updated: 2026-12-12T04:17:25Z
+---
+
+CI run 48918366768 (b0e6205): scenarios powershell, scenarios pwsh and real download powershell fail the same 23 rows in bootstrap/test/install.test.ts and launcher.test.ts. (1) Through getty-bun.cmd and the bare name under Restricted the launcher returns exit 0 instead of the entry/usage exit code (launcher words, file runs, files that cannot be read, shared slot, getty-bun.cmd on Windows). (2) install.ps1 replaces an existing user Path value with the bin directory instead of appending to it, and does not fail on a REG_DWORD Path (exit 0 instead of 1). Blocks the 0.3.5 stamp (k113). Lane: getty-bun-windows-worker.
+
+2026-12-12 03:00 Cluster 1 cause: the launcher getty-bun.cmd ended its main body with a bare 'exit /b' (render-launcher.ts CMD_BODY); through cmd /c and PowerShell's bare name every code came back 0. The PowerShell launcher is fine: getty-bun.ps1 ends with 'exit $exitCode' and the Git Bash route (same -File call of getty-bun-launcher.ps1) passed 1/2/7/255 in the same run; the polyglot's 'exit /b %ERRORLEVEL%' gave 7 through cmd /d /c. Fix: 'exit /b %ERRORLEVEL%' and 'set "ERRORLEVEL="' right after setlocal (before PowerShell; a set after it would reset ERRORLEVEL in a .cmd), so a user ERRORLEVEL variable cannot shadow it. Side effect: PowerShell and Bun no longer see a user variable named ERRORLEVEL. Cluster 2 cause is in the test, not install.ps1: REG_SET in bootstrap/test/install.test.ts:267-273 is joined with '; ', so 'elseif'/'else' run as commands (not found), only the 'none' branch works, the helper exits 0 (last statement $k.Close()) and its stderr is unchecked: setPath never wrote String/ExpandString/DWord values. Executed with pwsh 7.7.1 on Linux (parse/semantics only). Needs the bootstrap test-writer: join the if/elseif/else with blanks. Skips: a JUnit rebuilt from both scenario logs (599 tests, 225 skipped, as bun's summary) passes assert-expected-skips.ts; no change to expected-skips-windows.json needed.
+
+Changed: bootstrap/render-launcher.ts (CMD_BODY: set "ERRORLEVEL=" after setlocal, exit /b %ERRORLEVEL% after the PowerShell line; comment), install.ps1 re-rendered, bootstrap/README.md (Windows launcher block and the Exit code bullet). Verified locally: render-launcher --check 0, render-pin --check 0, pwsh 7.7.1 ParseFile of install.ps1 and getty-bun.ps1 0 errors, GETTY_BUN_TEST_STARTER=sh install+launcher tests 39 pass 29 skip 0 fail. Not verified: any Windows row (no Windows here; needs the CI legs after the hub pushes). The 10 install.ps1 registry rows stay red until the test-writer fixes REG_SET in install.test.ts (see note); install.ps1's Add-UserPath is unchanged and untested against real values so far.
+
+2026-12-12 03:03 Test part: REG_SET if/elseif/else now one statement (joined with blanks), psRegistry prefixes $ErrorActionPreference='Stop' so a helper error exits 1. pwsh 7.7.1 AST: new string 1 outer if with elseif+else, old string no else clause; stubbed run takes none/DWord/String branches, old string errors. sh run 14 pass 17 skip 0 fail. Windows rows unverified (CI).
+
+2026-12-12 03:08 Windows review (getty-bun-windows-reviewer), uncommitted diff on 93457dc: no blocking findings; approved for native Windows once the CI legs pass. (1) The fix 'exit /b %ERRORLEVEL%' is the explicit-code path. In the same run (CI 48918366768) the launcher's own 'exit /b 1' after setlocal and 'call :label' gave exit 1 through cmd /d /c (the SystemRoot unset and missing-launcher rows passed), and the polyglot's 'exit /b %ERRORLEVEL%' gave 7 through cmd /d /c and through PowerShell 5.1 and 7. 'set "ERRORLEVEL="' only changes the dynamic level before PowerShell runs, and that level is then overwritten; the subroutine's bare exits are decided by the explicit 'if not defined ... exit /b 1'. Between two releases rendered from this source, the bytes up to the end of the PowerShell line are the same (the existing constant-body row). No tag contains b0e6205, so no released .cmd has the old body. (2) REG_SET now parses as one if/elseif/else (pwsh 7.7.1 AST, syntax only). install.ps1 Add-UserPath matches all 10 Path rows plus the DWord row as written, so expect green, not a new install.ps1 bug. Also found (outside this diff, a separate card): the polyglot bootstrap/getty-bun.cmd:10 'exit /b %ERRORLEVEL%' still reads a caller's ERRORLEVEL environment variable, which the launcher now clears. Unverified until the three Windows legs run again.
+
+2026-12-12 03:16 Review (getty-bun-reviewer) on HEAD 93457dc + uncommitted diff (sha256 of git diff a9bb7fa5...): APPROVE for commit, Windows gate open. Root causes checked against CI 48918366768 job logs (150451012107/12255/11932): the 13 launcher rows fail only on the cmd.exe and PowerShell bare-name routes (both go through getty-bun.cmd) with exit 0; the Git Bash route through the same getty-bun-launcher.ps1 passes 0/1/2/7/255; the polyglot's exit /b %ERRORLEVEL% gave 7 through cmd /d /c. install.ps1: REG_EXPAND_SZ row received only the bin dir, DWORD row exit 0; the passing Path rows are the 'none' row and the second-run row (relative assertion). Old REG_SET re-run on pwsh 7.7.1 Linux with a stubbed key: elseif/else not recognized, exit 0, no SetValue; new: right branch per kind; old with the Stop prefix exits 1. cmd body offset after the PowerShell line is 361 for two releases. Local checks green: render-launcher --check, render-pin --check, dash -n, shellcheck 0.10.0 (CI's steps), pwsh ParseFile install.ps1/getty-bun.ps1 0 errors, typecheck, SDK tests 1283 pass/75 skip/0 fail, bootstrap suite (sh) 442 pass/115 skip/0 fail. Skipped: gate, pack (no SDK change; they leave dist/), fetch-fixtures (cached), BusyBox run. Follow-ups for the main session: Changes {{$NEXT}} still says install.ps1 replaces the user Path (it was the test helper); README 'Not checked yet: anything on Windows' paragraph now outdated; the polyglot getty-bun.cmd has the same ERRORLEVEL-variable shadowing (pre-existing, possible card). Unverified until Windows CI: all 23 rows.
+
+2026-12-12 03:17 Committed locally as 00df178 (not pushed). Stays in review: awaiting Windows CI after the hub's push; the fix is unverified until those legs run.
+
+2026-12-12 04:17 Closed: CI run 48924407143 on 00df178 is green on every leg, Windows included.
