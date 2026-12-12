@@ -675,6 +675,12 @@ describe(`getty-bun.cmd constant body [${STARTER}]`, () => {
     }
     expect(renders[0], "the parameters change nothing").not.toBe(renders[1]);
   });
+
+  test("extensions are enabled on the second line, right after @echo off: before any call, exit /b or %~dp0 (k116)", () => {
+    const text = cmdLauncher("0.0.1", "1.4.5");
+    const head = text.slice(0, /\r?\nrem /.exec(text)!.index);
+    expect(head.split(/\r?\n/).slice(0, 2)).toEqual(["@echo off", "setlocal EnableExtensions DisableDelayedExpansion"]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------
@@ -752,6 +758,31 @@ describe(`getty-bun.cmd on Windows [${STARTER}]`, () => {
       const r = await cmdRoute.call(c.sb, [echo, String(want)], { env: { ERRORLEVEL: "5" } });
       expect(r.code, `entry ${want}: stderr ${q(r.err)}`).toBe(want);
     }
+  });
+
+  cmd("cmd /e:off (command extensions off): the .cmd still finds its directory and passes the entry's exit code: entry 7 gives 7, --version prints its line (k116)", async () => {
+    const c = await ready();
+    const echo = join(c.sb.root, "entries", "echo.ts");
+    // A nested cmd.exe with extensions off runs the .cmd by its full name (a bare name needs PATHEXT, which /e:off may not apply);
+    // the .cmd itself must switch extensions on before `call :label`, `exit /b` and `%~dp0`. Derived from cmd.exe's rules, first run is CI.
+    const bin = binDir(c.sb);
+    // The nested cmd's code is read by the wrapper batch itself, on its own line after the nested cmd returned (a line's %ERRORLEVEL%
+    // expands when that line is parsed, so the same line would see the old value), and passed on by an explicit `exit /b`:
+    // the wrapper's own end-of-file exit code is no link of the chain (a bare end can give 0 through cmd /c, k115).
+    const nested = (inner: string) => `"%ComSpec%" /d /e:off /s /c "${inner}"\r\nexit /b %ERRORLEVEL%`;
+    // Control: with extensions off, `if defined` is not an operator (`if /?`: DEFINED exists only with command extensions enabled);
+    // cmd reads `defined` as a string to compare with `==` and fails on the syntax, so EXT_ON must not print. The same line
+    // under /e:on must print it, which shows the line itself is sound and the difference is the /e:off.
+    const probe = `if defined ComSpec (echo EXT_ON) else echo EXT_OFF`;
+    const off = await batCall(c, `"%ComSpec%" /d /e:off /c "${probe}"`, c.sb.cwd);
+    const on = await batCall(c, `"%ComSpec%" /d /e:on /c "${probe}"`, c.sb.cwd);
+    expect(lines(on.out), `control /e:on: stderr ${q(on.err)}`).toEqual(["EXT_ON"]);
+    expect(off.out, `control: command extensions are not off in the nested cmd /e:off (stderr ${q(off.err)})`).not.toContain("EXT_ON");
+    const e = await batCall(c, nested(`"${join(bin, "getty-bun.cmd")}" "${echo}" 7`), c.sb.cwd);
+    expect(e.code, `entry 7: stdout ${q(e.out)}, stderr ${q(e.err)}`).toBe(7);
+    const v = await batCall(c, nested(`"${join(bin, "getty-bun.cmd")}" --version`), c.sb.cwd);
+    expectExit(v, 0);
+    expect(lines(v.out)).toEqual([`getty-bun ${RELEASE} bun ${REAL_VERSION}`]);
   });
 
   cmd("GETTY_BUN_CMD_DIR set by the caller does not reach the entry; the .cmd's own never does", async () => {

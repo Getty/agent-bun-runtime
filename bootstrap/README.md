@@ -485,7 +485,7 @@ the POSIX shells). The lines `cmd.exe` runs:
 
 ```bat
 @echo off
-setlocal DisableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 set "GETTY_BUN_CMD_DIR="
 set "ERRORLEVEL="
 call :getty_bun_cmd_dir
@@ -540,6 +540,15 @@ working directory first. Why each part:
   PowerShell starts: neither PowerShell nor Bun sees one. Not after PowerShell: a
   successful `set` in a `.cmd` file resets the `ERRORLEVEL` to 0 (documented by SS64,
   "ERRORLEVEL"; not checked on Windows).
+- *`EnableExtensions`.* `call :label`, `exit /b`, `%~dp0`, `if defined` and a dynamic
+  `%ERRORLEVEL%` need `cmd.exe`'s command extensions. They are on by default; `cmd /e:off`
+  turns them off and takes precedence over the `EnableExtensions` registry value (documented,
+  `cmd /?`), and `setlocal EnableExtensions` turns them on "regardless of the setting before
+  the setlocal command was run" (documented, Microsoft Learn,
+  [setlocal](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/setlocal),
+  whose example checks it with `verify other 2>nul` and `if errorlevel 1`), so the file
+  turns them on for itself. Not checked on Windows yet; the Windows row under `cmd /e:off`
+  in `bootstrap/test/launcher.test.ts` checks the switch.
 - *`DisableDelayedExpansion`.* A `!` in the directory or in the arguments stays a `!`
   under `cmd /v:on` or the `DelayedExpansion` registry value too.
 - *`SystemRoot`.* In a batch file an unset `%SystemRoot%` expands to nothing, which would
@@ -551,9 +560,10 @@ working directory first. Why each part:
 
 No window: the caller's console process runs `cmd.exe`, which runs PowerShell in the same
 console, which starts `bun.exe` with `UseShellExecute = $false` and `CreateNoWindow = $true`
-(ADR 0017, "No window on Windows"; source-checked, not checked on a desktop). It needs
-`cmd.exe`'s command extensions (on by default; `%~dp0`, `call :label` and `if defined` need
-them). Limits, all of `cmd.exe`, PowerShell or the caller, not of the launcher, none
+(ADR 0017, "No window on Windows"; source-checked, not checked on a desktop).
+`getty-bun.cmd`'s `setlocal EnableExtensions` turns on `cmd.exe`'s command extensions,
+which it needs (above).
+Limits, all of `cmd.exe`, PowerShell or the caller, not of the launcher, none
 checked on Windows unless marked:
 
 - a batch file that calls `getty-bun` must use `call getty-bun ...`, or it does not go on

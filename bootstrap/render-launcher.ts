@@ -243,10 +243,16 @@ export function psLauncher(starter: string = readText(PS_STARTER, "starter")): s
 // variable named ERRORLEVEL in the environment would shadow %ERRORLEVEL%, so it is cleared
 // first, before PowerShell starts (a "set" after PowerShell would reset ERRORLEVEL to 0 in a
 // .cmd file): neither PowerShell nor Bun sees such a variable.
+// EnableExtensions: call :label, exit /b, %~dp0, "if defined" and a dynamic %ERRORLEVEL% need
+// cmd.exe's command extensions. "cmd /e:off" takes precedence over the EnableExtensions
+// registry value (cmd /?), and "setlocal EnableExtensions" turns them on "regardless of the
+// setting before the setlocal command was run" (Microsoft Learn, setlocal: documented, not
+// checked on Windows yet; the Windows row under cmd /e:off in launcher.test.ts checks the
+// switch).
 // DisableDelayedExpansion: "!" in the directory or the arguments stays as it is under
 // "cmd /v:on" or the DelayedExpansion registry value too.
 const CMD_BODY = `@echo off
-setlocal DisableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 set "GETTY_BUN_CMD_DIR="
 set "ERRORLEVEL="
 call :getty_bun_cmd_dir

@@ -2922,7 +2922,7 @@ exec "$slot/bin/bun" --no-install --config=/dev/null --no-env-file "$entry_path"
 # getty-bun.cmd, written with CRLF.
 $launcherCmd = @'
 @echo off
-setlocal DisableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
 set "GETTY_BUN_CMD_DIR="
 set "ERRORLEVEL="
 call :getty_bun_cmd_dir

@@ -15,12 +15,13 @@ Revision history for agent-bun-runtime
     Both starters carry the launcher mode inert, so their behavior does not
     change; consumers re-render. The install URL is the release asset under
     https://github.com/Getty/agent-bun-runtime/releases/latest/download
-    (404 until the first release that carries them). CI run 48918366768
-    is green on Linux and macOS; the three Windows legs that run the
-    bootstrap suite fail 23 rows alike: getty-bun.cmd returned exit 0
-    for every exit code (now exit /b %ERRORLEVEL%, and a user ERRORLEVEL
-    variable is cleared), and the Path rows' test helper wrote no value
-    (fixed). Neither fix has run on Windows yet.
+    (404 until the first release that carries them). CI run 48924407143
+    is green on every leg, Windows included. getty-bun.cmd starts with
+    "setlocal EnableExtensions DisableDelayedExpansion", so it works with
+    command extensions off, by "cmd /e:off" or the registry (documented;
+    the new Windows row checks /e:off on the next CI run). The line moves
+    the byte offset of the lines cmd.exe runs, accepted because no release
+    carries the launcher yet.
   - .github/workflows/publish.yml: a v* tag creates the GitHub release
     after the npm publish, with the notes from the version's section of
     Changes and install.sh and install.ps1 from the tagged tree attached;
