@@ -1,0 +1,28 @@
+---
+class: standard
+completed: 2026-12-12T02:52:55Z
+created: 2026-12-12T02:33:28Z
+id: 112
+priority: high
+started: 2026-12-12T02:52:40Z
+status: done
+tags:
+- release
+- launcher
+- ci
+title: Installers from releases/latest; publish.yml makes the GitHub release with
+  install.sh/install.ps1
+updated: 2026-12-12T02:52:55Z
+---
+
+Owner 2026-12-12 (hub brief abr-rel035-1212): the install URL everywhere is https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.sh (and /install.ps1): render-launcher.ts URL constant and the re-rendered installers, skill getty-bun (Launcher), README, bootstrap/README.md, ADR 0017, docs/plan.md. publish.yml: after the npm publish on a v* tag, a job with contents: write creates the GitHub release (notes from the version section of Changes) and attaches install.sh and install.ps1 from the tagged tree; render-launcher --check green for the tag first; actionlint clean.
+
+2026-12-12 02:34 publish.yml (release flow): build runs render-launcher --check before typecheck; new job release (needs publish, contents: write only, no repo code) creates the GitHub release with install.sh/install.ps1, notes from Changes, --verify-tag, --prerelease for hyphen versions else --latest, fails if the release exists. actionlint: only a pre-existing SC2015 info in the publish step. Not run on CI yet.
+
+2026-12-12 02:35 posix-worker (render + skill part): render-launcher.ts URL constant now https://github.com/Getty/agent-bun-runtime/releases/latest/download; install.sh and install.ps1 re-rendered (4 URL lines between them, nothing else changed); skills/getty-bun/SKILL.md launcher one-liners moved to the new URL. No raw.githubusercontent.com/Getty/agent-bun-runtime left in install.sh, install.ps1, bootstrap/, skills/. No bootstrap test asserts the URL. Checks: render-launcher --check 0, render-pin --check 0, shellcheck 0.10.0 on install.sh and getty-bun.sh clean, dash -n install.sh 0, GETTY_BUN_TEST_STARTER=sh bun test install.test.ts launcher.test.ts: 39 pass, 29 skip (Windows-only rows), 0 fail. Uncommitted. Left: README, bootstrap/README.md, ADR 0017, docs/plan.md, publish.yml (other lanes).
+
+2026-12-12 02:50 Review (getty-bun-reviewer) of the uncommitted diff: APPROVE. Checks on this exact tree: no raw.githubusercontent.com URL of this repo left (only two third-party Apple links); render-launcher --check 0; render-pin --check 0; dash -n getty-bun.sh/install.sh 0; shellcheck 0.10.0 install.sh getty-bun.sh 0; actionlint 1.7.12 only the known SC2015 info in the publish step (line 137); pwsh 7.7.1 parse of install.ps1 0 errors (syntax only); awk notes extraction (mawk) equals the Changes block for 0.3.4 (50 lines) and a simulated stamped 0.3.5 (23 lines), empty for a missing version; typecheck 0; SDK tests 1283 pass 75 skip 0 fail; bootstrap suite with sh 442 pass 115 skip 0 fail. Nits only: GH_TOKEN at job level also reaches the checkout step; rerun note should say use 'Re-run failed jobs' (Re-run all stops at npm publish); release title v0.3.5 vs earlier 0.2.1 titles; no Changes entry for k112 yet (release manager); releases/latest/download 404s until the first release that carries the assets; ADR claim about latest/pre-release is documented GitHub behavior, not executed. Windows text-only change: no test asserts the URL, does not touch the known Windows failures. Windows reviewer not needed beyond that.
+
+2026-12-12 02:51 Re-review (getty-bun-reviewer) after nits 1-4 and 6: APPROVE. GH_TOKEN/GH_REPO now step-level, rerun comment names Re-run failed jobs, --title "$version" (0.3.5 style), awk start anchored to column 1, ADR 0017 labels the latest/pre-release claim as documented, not executed. Checks: actionlint 1.7.12 + shellcheck 0.10.0 only the known SC2015 info at publish.yml:137 (publish step); render-launcher --check 0; awk program taken verbatim from publish.yml: 0.3.4 = Changes block (50 lines), simulated stamped 0.3.5 = its block (23 lines, nothing of 0.3.4), 9.9.9 empty, an indented line starting with the version no longer opens the block. git diff --stat unchanged for the other 7 files. Open: nit 5 (URL 404 until first release), nit 7 (Changes entry, release manager), nit 8 is k114.
+
+2026-12-12 02:52 Committed locally on main as 93457dc (not pushed, not tagged)
