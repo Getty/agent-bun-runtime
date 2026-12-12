@@ -99,18 +99,18 @@ and the launcher pinned to the same Bun share one slot. Plugins never use it.
 Install once per user (running it again updates the launcher, and with it its Bun):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh
+curl -fsSL https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.sh | sh
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex   # Windows, PowerShell 5.1 or 7
+irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex   # Windows, PowerShell 5.1 or 7
 ```
 
 If Windows PowerShell 5.1 cannot fetch it (a .NET Framework without TLS 1.2 by default;
 derived, not checked), add TLS 1.2 to the session first:
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex
 ```
 
 `install.sh` writes `<GETTY_HOME>/bin/getty-bun` and puts it on PATH: nothing more when

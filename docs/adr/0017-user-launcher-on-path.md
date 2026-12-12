@@ -73,8 +73,11 @@ there was no command on PATH.
     missing, keeping its registry type and unexpanded entries, and to the current
     session's `Path`; other terminals see it once restarted.
   - Neither installs Bun: the first run or `getty-bun ensure` does.
-  `<url>` is `https://raw.githubusercontent.com/Getty/agent-bun-runtime/main` until the
-  owner names another (a release tag or a release asset).
+  `<url>` is `https://github.com/Getty/agent-bun-runtime/releases/latest/download`, the
+  release asset the owner named on 2026-12-12 (first written as the raw file on `main`):
+  `publish.yml` attaches both installers from the tagged tree to the GitHub release of
+  every `v*` tag, so the URL serves the latest release; a pre-release is not "latest"
+  (GitHub's documented behavior, not executed until the first tag that runs the job).
 - **No window on Windows.** The chain is the caller's console process, `getty-bun.cmd`,
   `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File`, and
   `bun.exe` started with `UseShellExecute = $false` and `CreateNoWindow = $true`, the

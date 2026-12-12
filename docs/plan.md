@@ -561,6 +561,11 @@ the render), `k105` (Windows: `getty-bun.cmd`, the PowerShell launcher, Git Bash
   the starters and checked in CI; they write `<GETTY_HOME>/bin` and put it on PATH
   (`~/.local/bin` link or a printed startup line; the Windows user `Path`), never install
   Bun.
+- Install URL `https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.sh`
+  (and `/install.ps1`), owner, 2026-12-12 (hub brief `abr-rel035-1212`, card `k112`): on a
+  `v*` tag `publish.yml` creates the GitHub release after the npm publish, with the notes
+  from that version's `Changes` section and both installers from the tagged tree as
+  assets.
 - Plugins do not change and do not create the launcher; `contractVersion` stays 1.
 - Gate: the bootstrap suite, launcher scenarios included, green on every scenario leg
   (linux-x64, linux-arm64, both macOS, Windows `powershell` and `pwsh`), and the render

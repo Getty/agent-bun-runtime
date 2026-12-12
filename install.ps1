@@ -3,7 +3,7 @@
 # Getty/agent-bun-runtime from bootstrap/getty-bun.ps1 and getty-bun.sh; do not edit.
 # Decision: docs/adr/0017-user-launcher-on-path.md.
 #
-#   irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+#   irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex
 #
 # Windows PowerShell 5.1 or PowerShell 7, on Windows only. GETTY_HOME as in the starters
 # (absolute; default: the user profile's .getty). It writes, each to a temporary file renamed
@@ -27,7 +27,7 @@
 #
 # Windows PowerShell 5.1 on a .NET Framework that offers no TLS 1.2 by default cannot
 # fetch this file with a bare irm; then (derived, not checked):
-#   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+#   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex
 & {
 $ErrorActionPreference = 'Stop'
 
@@ -154,7 +154,7 @@ function Send-EnvironmentChange {
 
 function Install-GettyBunLauncher {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
-        Fail 'install.ps1 installs the launcher on Windows; on Linux and macOS run: curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh'
+        Fail 'install.ps1 installs the launcher on Windows; on Linux and macOS run: curl -fsSL https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.sh | sh'
     }
     $bin = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine((Get-GettyHome), 'bin')).TrimEnd([char]'\')
     try { $null = [System.IO.Directory]::CreateDirectory($bin) } catch { Fail ('cannot create the directory ' + $bin + ': ' + (Get-Cause $_.Exception).Message) }

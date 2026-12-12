@@ -429,7 +429,7 @@ getty-bun --help             the usage, on stdout, exit 0
 ### Install: `install.sh`
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh
+curl -fsSL https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.sh | sh
 ```
 
 `install.sh` at the repository root carries the launcher in a quoted here-document, so the
@@ -604,7 +604,7 @@ Windows PowerShell 5.1 and pwsh 7 legs; k106, k107), not run for this candidate.
 ### Install: `install.ps1`
 
 ```powershell
-irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex
 ```
 
 Windows PowerShell 5.1 on a .NET Framework that offers no TLS 1.2 by default fails that
@@ -612,7 +612,7 @@ Windows PowerShell 5.1 on a .NET Framework that offers no TLS 1.2 by default fai
 for its own download, "Windows starter", and the one-liner cannot):
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072; irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex
 ```
 
 `install.ps1` at the repository root carries the three files in single-quoted here-strings

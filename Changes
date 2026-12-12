@@ -13,8 +13,18 @@ Revision history for agent-bun-runtime
     On Windows the launcher is getty-bun.cmd with getty-bun-launcher.ps1,
     plus an sh launcher for Git Bash; bun.exe starts with CreateNoWindow.
     Both starters carry the launcher mode inert, so their behavior does not
-    change; consumers re-render. Not yet run on Windows or macOS: this
-    change has had no CI run.
+    change; consumers re-render. The install URL is the release asset under
+    https://github.com/Getty/agent-bun-runtime/releases/latest/download
+    (404 until the first release that carries them). CI run 48918366768
+    is green on Linux and macOS; the three Windows legs that run the
+    bootstrap suite fail 23 rows alike: getty-bun.cmd returns exit 0
+    instead of the entry's exit code, and install.ps1 replaces an existing
+    user Path value instead of appending to it. Fixed before the release.
+  - .github/workflows/publish.yml: a v* tag creates the GitHub release
+    after the npm publish, with the notes from the version's section of
+    Changes and install.sh and install.ps1 from the tagged tree attached;
+    a version with a hyphen is a pre-release, any other is the latest.
+    The build job checks the rendered launchers. Not run yet.
   - getty-bun-integration: a script that starts programs sets windowsHide
     and never detached on Windows.
   - getty-bun.sh: run-mcp with neither uname nor awk on PATH (Git Bash

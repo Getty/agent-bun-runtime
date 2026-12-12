@@ -19,7 +19,7 @@ const ROOT = resolve(import.meta.dir, "..");
 const PACKAGE = join(ROOT, "package.json");
 const SH_STARTER = join(ROOT, "bootstrap/getty-bun.sh");
 const PS_STARTER = join(ROOT, "bootstrap/getty-bun.ps1");
-const URL = "https://raw.githubusercontent.com/Getty/agent-bun-runtime/main";
+const URL = "https://github.com/Getty/agent-bun-runtime/releases/latest/download";
 const USAGE = "usage: render-launcher.ts [--check]";
 const RELEASE_LINE = "launcher_release=";
 const PS_RELEASE_LINE = "$launcherRelease = ''";

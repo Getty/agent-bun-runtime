@@ -4,9 +4,12 @@ name: publish
 # provenance attached by npm). Runs on a pushed release tag vX.Y.Z only. npm knows this
 # workflow by its file name, publish.yml: renaming it breaks the trusted publisher.
 #
-# Two jobs: `build` checks and packs without id-token (install scripts, tests and the
+# Three jobs: `build` checks and packs without id-token (install scripts, tests and the
 # prepack build never see the OIDC token); `publish` holds id-token and publishes exactly
-# the tarball `build` uploaded, running no repository code.
+# the tarball `build` uploaded, running no repository code; `release` holds contents: write
+# and, after the publish, creates the GitHub release with install.sh and install.ps1 from
+# the tagged tree (the installers are served from releases/latest/download, ADR 0017),
+# running no repository code either.
 on:
   push:
     tags: ["v*"]
@@ -61,6 +64,10 @@ jobs:
           bun-version: ${{ env.HARNESS_BUN_VERSION }}
       - name: Install
         run: bun install --frozen-lockfile
+      - name: Launcher installers match the starters
+        # install.sh and install.ps1 equal a fresh render, the launcher version is the
+        # package.json version. A stale installer stops the run before anything is published.
+        run: bun bootstrap/render-launcher.ts --check
       - name: Typecheck
         run: bun run typecheck
       - name: SDK tests
@@ -142,3 +149,54 @@ jobs:
             *-*) npm publish --access public --tag next "$tarball" ;;
             *) npm publish --access public "$tarball" ;;
           esac
+
+  release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release and upload its assets; nothing else
+    steps:
+      # Only files are read from this checkout (Changes, install.sh, install.ps1); no
+      # repository code runs, and the token is not left in .git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          version=${GITHUB_REF_NAME#v}
+          # Notes: the block under the version's line in Changes, up to the next version
+          # line (a line that starts in column 1).
+          notes="$RUNNER_TEMP/notes.txt"
+          awk -v v="$version" '
+            f && /^[^[:space:]]/ { exit }
+            f { print }
+            !f && /^[^[:space:]]/ && $1 == v { f = 1 }
+          ' Changes > "$notes"
+          grep -q '[^[:space:]]' "$notes" || {
+            echo "Changes has no entry text under $version" >&2
+            exit 1
+          }
+          for asset in install.sh install.ps1; do
+            [ -f "$asset" ] || { echo "$asset is missing from the tagged tree" >&2; exit 1; }
+          done
+          # An existing release fails here rather than being overwritten; delete it by hand
+          # to recreate it. After a failed release job, "Re-run failed jobs" retries only
+          # this job; "Re-run all jobs" stops at the npm publish, the version being on npm.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME already exists; not touching it" >&2
+            exit 1
+          fi
+          # A version with a hyphen is a pre-release, so releases/latest keeps pointing at
+          # the last stable one.
+          case "$version" in
+            *-*) kind=--prerelease ;;
+            *) kind=--latest ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" install.sh install.ps1 \
+            --verify-tag --title "$version" --notes-file "$notes" "$kind"

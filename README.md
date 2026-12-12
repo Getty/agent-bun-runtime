@@ -48,11 +48,11 @@ getty-bun status                         # one JSON line: pin, target, slot, sta
 Install it once, then open a new terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.sh | sh
+curl -fsSL https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.sh | sh
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/Getty/agent-bun-runtime/main/install.ps1 | iex
+irm https://github.com/Getty/agent-bun-runtime/releases/latest/download/install.ps1 | iex
 ```
 
 The installer puts the launcher into `~/.getty/bin` (`GETTY_HOME`) and on PATH; the first
