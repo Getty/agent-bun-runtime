@@ -1,0 +1,18 @@
+---
+class: standard
+created: 2026-12-12T01:30:12Z
+id: 111
+priority: medium
+status: backlog
+tags:
+- windows
+- bootstrap
+title: 'Polyglot getty-bun.cmd: quoted-name %~dp0 and exit /b %ERRORLEVEL%'
+updated: 2026-12-12T03:49:06Z
+---
+
+Found in k105: the polyglot bootstrap/getty-bun.cmd has the hazard fixed in the launcher .cmd (ADR 0017): %~dp0 names the cwd when called by a quoted bare name, and exit /b %ERRORLEVEL% reads a user variable named ERRORLEVEL. Also bootstrap/README.md polyglot limits say an unset %SystemRoot% "stays literal"; in a batch file it expands to nothing. Lane: getty-bun-windows-worker.
+
+2026-12-12 03:17 From the k115 reviews: the polyglot's exit /b %ERRORLEVEL% (bootstrap/getty-bun.cmd:10) still reads a caller's ERRORLEVEL environment variable; the launcher .cmd now clears it with set "ERRORLEVEL=" after setlocal (k115). Same fix fits here; consumer template changes.
+
+2026-12-12 03:49 From k116: the polyglot bootstrap/getty-bun.cmd batch side has no setlocal EnableExtensions either while it uses %~dp0 and exit /b %ERRORLEVEL% (worker note, not changed).
