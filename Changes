@@ -1,6 +1,12 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+
+0.3.5     2026-12-12 04:17:55Z
+  - Release 0.3.5, npm tag latest. Both starters carry the launcher mode inert
+    and getty-bun.sh ends run-mcp with exit 1 without awk; the SDK's behavior
+    does not change; consumers re-render their starters. The shipped docs and
+    skills describe 0.3.5: skilletor "ref" v0.3.5, the SDK pin 0.3.5.
   - User launcher "getty-bun" on PATH for skills and tools without a plugin
     root (ADR 0017): "getty-bun <file> [args]" runs a script as a starter's
     run does, with status, ensure, --version and --help as words. One Bun

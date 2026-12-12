@@ -1,6 +1,6 @@
 # Dependencies and execution
 
-The rules below are Getty's integration policy, implemented by agent-bun-runtime 0.1.0 to 0.3.4 (starters and SDK). Read [contract.md](contract.md) for ownership, runtime keys, and the starter interface, [sdk.md](sdk.md) for the entry.
+The rules below are Getty's integration policy, implemented by agent-bun-runtime 0.1.0 to 0.3.5 (starters and SDK). Read [contract.md](contract.md) for ownership, runtime keys, and the starter interface, [sdk.md](sdk.md) for the entry.
 
 ## Ship a bundled entry (normal case)
 
@@ -31,7 +31,7 @@ Hooks and binaries call `getty-bun.sh run <entry> [args...]` or `getty-bun.ps1 r
 
 ## No window on Windows
 
-For every entry run through getty-bun: a hook entry under a starter, a skill or tool script under the user launcher `getty-bun <file>` (ADR 0017, after 0.3.4, not released). A porting rule for scripts that start programs.
+For every entry run through getty-bun: a hook entry under a starter, a skill or tool script under the user launcher `getty-bun <file>` (ADR 0017, from 0.3.5). A porting rule for scripts that start programs.
 
 - **`windowsHide: true` on every child**: `Bun.spawn`, `Bun.spawnSync`, and `node:child_process` `spawn`, `spawnSync`, `execFile`, `execFileSync`, `exec`, `execSync`, `fork`. Bun 1.4.5 declares it in `SpawnOptions.BaseOptions`, shared by `Bun.spawn` and `Bun.spawnSync` ("If true, the subprocess has a hidden window"); Node in `CommonOptions`, default `false` (source-checked, bun-types 1.4.5 `bun.d.ts`, @types/node 26.6.10 `child_process.d.ts`). Bun documents that it "has no effect on other systems", so set it on every OS, not behind a platform check; both forms type-checked with the repository's strict settings and ran unchanged (executed, Bun 1.4.5 linux-x64, a scratch probe of `Bun.spawn`, `Bun.spawnSync`, `spawnSync`, `execFileSync`). bun-types 1.4.5 also documents a lint rule for it, `bun/no-console-window-flash`, but the Bun 1.4.5 binary has no `bun lint` (executed: `Script not found "lint"`); review the spawn calls by hand.
 - **On Windows never `detached: true`.** Bun maps it to `UV_PROCESS_DETACHED` there (source-checked, bun-types 1.4.5), which libuv starts as `DETACHED_PROCESS`, a child without a console (not checked here). Such a process starts each console program it runs in a visible window of its own, and `windowsHide` does not act beside `DETACHED_PROCESS` (windows-developer k20, analysis of 2026-11-10: skilletor's missing `windowsHide` opened the windows there; hub finding skills-python-inventur, 2026-12-12, section 2.3; not checked here). Pass `detached: process.platform !== "win32"`.

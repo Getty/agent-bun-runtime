@@ -30,7 +30,7 @@ In the plugin's `.claude/skilletor.json` (project scope):
   "sources": {
     "agent-bun-runtime": {
       "git": "https://github.com/Getty/agent-bun-runtime",
-      "ref": "v0.3.4",
+      "ref": "v0.3.5",
       "path": "skills"
     }
   },
@@ -253,7 +253,7 @@ and the install beside it, a `SessionStart` hook `ensure` with timeout 600:
 - The entry answers `initialize` before anything that can fail, and keeps the lifetime,
   signal and exit rules of [contract.md](../getty-bun-integration/references/contract.md),
   "Long-lived stdio server".
-- Not on Windows in 0.3.4: `getty-bun.ps1 run-mcp` fails with one line, exit 1 (`k13`).
+- Not on Windows in 0.3.5: `getty-bun.ps1 run-mcp` fails with one line, exit 1 (`k13`).
 
 `run-mcp` is executed in agent-bun-runtime CI 46055182446 (`bootstrap/test/run-mcp.test.ts`:
 the Linux and macOS legs; on Windows the `k13` failure through `-File` and the Git Bash

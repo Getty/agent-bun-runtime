@@ -67,7 +67,7 @@ one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 the host ends the session. It does not exit before `initialize`, because Claude Code blocks
 a server that does for about 15 minutes; only without `awk` on PATH there is no stub, and it
 ends after the line with exit 1. On Windows `getty-bun.ps1 run-mcp` fails with
-one line, exit 1 (not supported in 0.3.4).
+one line, exit 1 (not supported in 0.3.5).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
 "<plugin>\bootstrap\getty-bun.ps1" status` (same commands, same output, same exit codes;
