@@ -1,0 +1,31 @@
+---
+claimed_at: 2026-12-12T02:16:00Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-12T02:16:00Z
+created: 2026-12-11T23:42:11Z
+id: 108
+priority: medium
+started: 2026-12-11T23:42:32Z
+status: done
+tags:
+- launcher
+- docs
+- skills
+title: 'Launcher: windowsHide porting rule in getty-bun-integration'
+updated: 2026-12-12T02:16:00Z
+---
+
+ADR 0017, hub finding 2.3 point 4: a script run by the launcher (or any entry) that starts programs sets windowsHide: true and on Windows never detached: true. Rule in skills/getty-bun-integration (SKILL.md and references/dependencies-and-execution.md). Lane: getty-bun-sdk-worker.
+
+2026-12-11 23:48 Rule added: skills/getty-bun-integration/SKILL.md (invariant bullet 'No window on Windows') and references/dependencies-and-execution.md (new section 'No window on Windows'; the detached example now passes detached: process.platform !== 'win32', windowsHide: true; the Windows detached evidence (k13, k89) marked as runs with detached: true). Bun option name: windowsHide, in SpawnOptions.BaseOptions shared by Bun.spawn and Bun.spawnSync (source-checked, bun-types 1.4.5 bun.d.ts); Node CommonOptions.windowsHide default false (@types/node 26.6.10). Executed on Bun 1.4.5 linux-x64: tsc strict accepts both, probe ran unchanged; Bun 1.4.5 has no 'bun lint', so the documented rule bun/no-console-window-flash is not usable. k20 window effect labelled not checked here. Findings in src/ (no code changed, separate card): src/upgrade-cli.ts:15 bunRunner Bun.spawn of claude/skilletor (cmd.exe /c for .cmd) without windowsHide; src/requires.ts:257 defaultRun Bun.spawnSync version probes without windowsHide; src/testing/run.ts:40 killTree taskkill spawnSync without windowsHide (test kit; run() keeps windowsHide/detached as opt-in test controls). No detached: true outside the test kit. Also: schedulePlan's schtasks /TR runs powershell.exe or bun.exe as an interactive task, which likely shows its own console window at the scheduled time (not checked). bun test ./test/: 1283 pass, 75 skip (gate unset, Windows-only), 0 fail.
+
+Docs-only: windowsHide/no-detached porting rule and direct-call rule in skill getty-bun-integration (SKILL.md, references/dependencies-and-execution.md). Verified: option name in bun-types 1.4.5 and @types/node 26.6.10; tsc + run probe on Bun 1.4.5 linux-x64; bun test ./test/ green (1283 pass, 75 skip, 0 fail). src/ does not follow the rule in three spawn sites (see note); not changed, a separate card.
+
+2026-12-12 01:20 review (getty-bun-reviewer): APPROVE. Docs only (skills/getty-bun-integration SKILL.md 'No window on Windows', references/dependencies-and-execution.md section and detached example). Checked here: windowsHide sits in @types/node CommonOptions, which ForkOptions, ExecOptions, ExecFileOptions and SpawnOptions extend, and in bun-types bun.d.ts; the Windows window effect is labelled not checked, as it should be. SDK typecheck 0, bun test ./test/ 1283 pass, 75 skip, 0 fail on this tree; src unchanged. The src spawn sites without windowsHide are k109, outside this card.
+
+2026-12-12 01:52 re-review (getty-bun-reviewer): APPROVE stands for a local commit. SDK typecheck 0, bun test ./test/ 1283 pass, 75 skip, 0 fail on this tree; src, package.json, bun.lock unchanged; no dist/ left.
+
+2026-12-12 02:08 final review (getty-bun-reviewer): APPROVE stands for a local commit. Docs unchanged since the last review; SDK typecheck 0, bun test ./test/ 1283 pass, 75 skip, 0 fail on this tree; src, package.json, bun.lock unchanged; no dist/.
+
+2026-12-12 02:15 Committed locally as b0e6205 (main, not pushed, not tagged). Windows and macOS have had no CI run of this change.
