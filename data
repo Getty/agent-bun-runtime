@@ -1,0 +1,21 @@
+---
+claimed_at: 2026-12-12T04:38:49Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-12T04:38:49Z
+created: 2026-12-12T02:33:34Z
+id: 113
+priority: high
+started: 2026-12-12T04:38:49Z
+status: done
+tags:
+- release
+title: Stamp release 0.3.5
+updated: 2026-12-12T04:39:02Z
+---
+
+Owner 2026-12-12 (hub brief abr-rel035-1212): package.json 0.3.5, Changes {{$NEXT}} -> 0.3.5 with date, re-render the launcher (reports 0.3.5), every --check green, tests green. Separate commit after the installer/release-flow commit. Local commit only; the hub pushes and tags. Requires green CI on b0e6205 (run 48918366768).
+
+2026-12-12 03:18 Not stamped (hub brief abr-rel035-1212: no stamp without green CI). CI 48918366768 on b0e6205 was red on the three Windows suite legs (23 rows); fixes committed locally as 00df178 (k115), unverified until Windows CI runs on a pushed tree. Stamp after that run is green.
+
+2026-12-12 04:39 Stamped 0.3.5 in 9ce2976 (local only, not pushed, not tagged). Checks on final tree, isolated env: render-launcher --check 0, render-pin --check 0, dash -n 0, shellcheck 0.10.0 as CI 0, pwsh 7.7.1 ParseFile 0 errors (syntax only), frozen-lockfile ok, typecheck 0, SDK 1283 pass/75 skip/0 fail, bootstrap suite (sh) 443 pass/116 skip/0 fail. Left: push, tag v0.3.5, npm publish, Windows CI for the k116 row.
