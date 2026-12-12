@@ -2924,10 +2924,11 @@ $launcherCmd = @'
 @echo off
 setlocal DisableDelayedExpansion
 set "GETTY_BUN_CMD_DIR="
+set "ERRORLEVEL="
 call :getty_bun_cmd_dir
 if not defined GETTY_BUN_CMD_DIR exit /b 1
 set "GETTY_BUN_CMD_DIR=" & "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%GETTY_BUN_CMD_DIR%getty-bun-launcher.ps1" %*
-exit /b
+exit /b %ERRORLEVEL%
 :getty_bun_cmd_dir
 if not defined SystemRoot (>&2 echo getty-bun: SystemRoot is not set; getty-bun.cmd runs Windows PowerShell from its System32& exit /b)
 if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it as getty-bun, unquoted, or by its full path& exit /b)

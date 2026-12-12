@@ -238,17 +238,21 @@ export function psLauncher(starter: string = readText(PS_STARTER, "starter")): s
 // the PowerShell launcher are both in that directory, so a wrong directory fails with exit 1
 // instead of running a getty-bun-launcher.ps1 found there. The variable is cleared on the
 // line that starts PowerShell (percent expansion reads the whole line first), so neither
-// PowerShell nor Bun sees it. "exit /b" without a number keeps PowerShell's ERRORLEVEL (a
-// variable named ERRORLEVEL in the environment would shadow %ERRORLEVEL%).
+// PowerShell nor Bun sees it. "exit /b %ERRORLEVEL%" passes PowerShell's exit code on: a bare
+// "exit /b" made cmd /c exit 0 whatever PowerShell returned (CI 48918366768, k115). A
+// variable named ERRORLEVEL in the environment would shadow %ERRORLEVEL%, so it is cleared
+// first, before PowerShell starts (a "set" after PowerShell would reset ERRORLEVEL to 0 in a
+// .cmd file): neither PowerShell nor Bun sees such a variable.
 // DisableDelayedExpansion: "!" in the directory or the arguments stays as it is under
 // "cmd /v:on" or the DelayedExpansion registry value too.
 const CMD_BODY = `@echo off
 setlocal DisableDelayedExpansion
 set "GETTY_BUN_CMD_DIR="
+set "ERRORLEVEL="
 call :getty_bun_cmd_dir
 if not defined GETTY_BUN_CMD_DIR exit /b 1
 set "GETTY_BUN_CMD_DIR=" & "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%GETTY_BUN_CMD_DIR%${PS_LAUNCHER}" %*
-exit /b
+exit /b %ERRORLEVEL%
 :getty_bun_cmd_dir
 if not defined SystemRoot (>&2 echo getty-bun: SystemRoot is not set; getty-bun.cmd runs Windows PowerShell from its System32& exit /b)
 if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it as getty-bun, unquoted, or by its full path& exit /b)

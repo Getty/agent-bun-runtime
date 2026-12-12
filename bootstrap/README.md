@@ -487,10 +487,11 @@ the POSIX shells). The lines `cmd.exe` runs:
 @echo off
 setlocal DisableDelayedExpansion
 set "GETTY_BUN_CMD_DIR="
+set "ERRORLEVEL="
 call :getty_bun_cmd_dir
 if not defined GETTY_BUN_CMD_DIR exit /b 1
 set "GETTY_BUN_CMD_DIR=" & "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%GETTY_BUN_CMD_DIR%getty-bun-launcher.ps1" %*
-exit /b
+exit /b %ERRORLEVEL%
 :getty_bun_cmd_dir
 if not defined SystemRoot (>&2 echo getty-bun: SystemRoot is not set; getty-bun.cmd runs Windows PowerShell from its System32& exit /b)
 if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it as getty-bun, unquoted, or by its full path& exit /b)
@@ -528,9 +529,17 @@ working directory first. Why each part:
 - *No variable left behind.* `setlocal` restores a `GETTY_BUN_CMD_DIR` of the caller's
   after the run; on the PowerShell line the variable is cleared before PowerShell starts
   (`cmd.exe` expands the whole line first), so neither PowerShell nor Bun sees it.
-- *Exit code.* `exit /b` without a number keeps the `ERRORLEVEL` PowerShell set
-  (documented by SS64, "EXIT"; not checked on Windows); `exit /b %ERRORLEVEL%` would read
-  a variable named `ERRORLEVEL` from the environment instead, where one is set.
+- *Exit code.* `exit /b %ERRORLEVEL%` passes PowerShell's exit code on, as in the
+  polyglot (executed there: `cmd.exe /d /c getty-bun.cmd run` and the polyglot rows under
+  Windows PowerShell 5.1 and 7 gave the entry's 7, CI 48918366768); for this file, after
+  `setlocal`, `call` and the compound PowerShell line, derived, not checked on Windows until
+  the next Windows CI run (k115). A bare `exit /b` did not: through `cmd.exe` and through PowerShell's bare
+  name, every code came back as 0 (executed, CI 48918366768, k115; why inside `cmd.exe`:
+  not established). `%ERRORLEVEL%` reads a variable named `ERRORLEVEL` from the
+  environment instead, where one is set, so the file clears that variable first, before
+  PowerShell starts: neither PowerShell nor Bun sees one. Not after PowerShell: a
+  successful `set` in a `.cmd` file resets the `ERRORLEVEL` to 0 (documented by SS64,
+  "ERRORLEVEL"; not checked on Windows).
 - *`DisableDelayedExpansion`.* A `!` in the directory or in the arguments stays a `!`
   under `cmd /v:on` or the `DelayedExpansion` registry value too.
 - *`SystemRoot`.* In a batch file an unset `%SystemRoot%` expands to nothing, which would
@@ -668,9 +677,11 @@ same through the sh launcher's Git Bash forwarding with a fake `uname`, `cygpath
 `powershell.exe`; `install.ps1` off Windows refusing with one line (exit 1 as `-File`, the
 session going on under `iex`, nothing left in it); a copy with the Windows check removed
 wrote the three files byte for byte as rendered (the `.cmd` with CRLF) and replaced them on
-a second run. Not checked yet: anything on Windows (the `.cmd`, its own-directory check
-and exit code, the registry edit, the broadcast, which file a bare `getty-bun` runs,
-`$LASTEXITCODE` under `iex`, Windows PowerShell 5.1). CI rows: `bootstrap/test/install.test.ts`,
+a second run. On Windows, CI 48918366768 (b0e6205) executed the `.cmd`'s own-directory
+and `SystemRoot` checks (exit 1, passed) and showed a bare `exit /b` returning 0 (k115).
+Not checked yet: anything else on Windows (the `.cmd`'s `exit /b %ERRORLEVEL%`, the
+registry edit, whose rows' helper wrote no value in that run, the broadcast, which file a
+bare `getty-bun` runs, `$LASTEXITCODE` under `iex`, Windows PowerShell 5.1). CI rows: `bootstrap/test/install.test.ts`,
 "install.ps1", and `bootstrap/test/launcher.test.ts`, "launcher on Windows" and the
 `cmd.exe` and PowerShell routes, on the Windows PowerShell 5.1 and pwsh 7 legs (k106,
 k107); no CI run of this candidate exists. A desktop session (windows-developer): not

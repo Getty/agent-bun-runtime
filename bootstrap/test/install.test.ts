@@ -264,11 +264,14 @@ describe(`install.sh [${STARTER}]`, () => {
 // ---------------------------------------------------------------------------------------
 // install.ps1 (Windows legs)
 
+// One if/elseif/else statement: joined with "; " the elseif and else would be commands of their own.
 const REG_SET = [
   "$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($env:GBT_KEY)",
-  "if ($env:GBT_KIND -eq 'none') { if ($null -ne $k.GetValue('Path')) { $k.DeleteValue('Path') } }",
-  "elseif ($env:GBT_KIND -eq 'DWord') { $k.SetValue('Path', [int]$env:GBT_VALUE, [Microsoft.Win32.RegistryValueKind]::DWord) }",
-  "else { $k.SetValue('Path', $env:GBT_VALUE, [Microsoft.Win32.RegistryValueKind]$env:GBT_KIND) }",
+  [
+    "if ($env:GBT_KIND -eq 'none') { if ($null -ne $k.GetValue('Path')) { $k.DeleteValue('Path') } }",
+    "elseif ($env:GBT_KIND -eq 'DWord') { $k.SetValue('Path', [int]$env:GBT_VALUE, [Microsoft.Win32.RegistryValueKind]::DWord) }",
+    "else { $k.SetValue('Path', $env:GBT_VALUE, [Microsoft.Win32.RegistryValueKind]$env:GBT_KIND) }",
+  ].join(" "),
   "$k.Close()",
 ].join("; ");
 const REG_GET = [
@@ -292,7 +295,7 @@ const nextKey = () => `${KEY_ROOT}\\k${++keyCounter}\\Environment`;
 let regSandbox: Promise<Sandbox> | null = null; // one sandbox for the registry helper's own PowerShell calls
 async function psRegistry(script: string, env: Record<string, string>): Promise<RunResult> {
   const sb = await (regSandbox ??= sandbox());
-  const r = await run([STARTER, ...PS_FLAGS, "-ExecutionPolicy", "Bypass", "-Command", script], {
+  const r = await run([STARTER, ...PS_FLAGS, "-ExecutionPolicy", "Bypass", "-Command", `$ErrorActionPreference = 'Stop'; ${script}`], {
     env: { ...sb.env, ...env },
     cwd: sb.cwd,
     timeoutMs: 60_000,

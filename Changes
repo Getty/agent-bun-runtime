@@ -17,9 +17,10 @@ Revision history for agent-bun-runtime
     https://github.com/Getty/agent-bun-runtime/releases/latest/download
     (404 until the first release that carries them). CI run 48918366768
     is green on Linux and macOS; the three Windows legs that run the
-    bootstrap suite fail 23 rows alike: getty-bun.cmd returns exit 0
-    instead of the entry's exit code, and install.ps1 replaces an existing
-    user Path value instead of appending to it. Fixed before the release.
+    bootstrap suite fail 23 rows alike: getty-bun.cmd returned exit 0
+    for every exit code (now exit /b %ERRORLEVEL%, and a user ERRORLEVEL
+    variable is cleared), and the Path rows' test helper wrote no value
+    (fixed). Neither fix has run on Windows yet.
   - .github/workflows/publish.yml: a v* tag creates the GitHub release
     after the npm publish, with the notes from the version's section of
     Changes and install.sh and install.ps1 from the tagged tree attached;
