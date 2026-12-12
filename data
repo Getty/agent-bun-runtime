@@ -1,0 +1,40 @@
+---
+claimed_at: 2026-12-12T02:15:53Z
+claimed_by: getty-bun-release-manager
+class: standard
+completed: 2026-12-12T02:15:53Z
+created: 2026-12-11T23:42:05Z
+depends_on:
+- 104
+id: 107
+priority: medium
+started: 2026-12-12T00:37:44Z
+status: done
+tags:
+- launcher
+- ci
+title: 'Launcher: CI drift check and static checks for install.sh/install.ps1'
+updated: 2026-12-12T02:15:53Z
+---
+
+ADR 0017. render-launcher.ts --check in static checks; ASCII, shellcheck, PowerShell 5.1 parse of the generated files; launcher tests on all scenario legs (linux, macOS, Windows powershell/pwsh); expected skips. Lane: getty-bun-ci-worker.
+
+2026-12-12 00:39 ci.yml: static job gets 'Installers match the starters' (render-launcher --check), install.sh/install.ps1 in the ASCII step, shellcheck of install.sh plus the launcher install.sh writes (temp HOME/GETTY_HOME; shellcheck -s sh and dash -n); Windows powershell leg parses install.ps1, runs it into a temp GETTY_HOME with GETTY_BUN_TEST_PATH_KEY, parses the written getty-bun-launcher.ps1 and checks getty-bun.cmd is CRLF. Locally: actionlint clean for ci.yml, shellcheck 0.10 (.dev deb) clean, render --check 0. Not run in CI (no push). Open: expected-skips-windows.json needs launcher test names once the test-writer reports them; launcher*.test.ts do not exist yet.
+
+CI changes in .github/workflows/ci.yml, validated locally with actionlint/shellcheck; not run on GitHub. Expected-skip names for launcher tests still to add.
+
+Added expected-skips-windows.json entries for install.test.ts (names: 'install.sh: ') and launcher.test.ts (sh launcher empty/quote args row, sh launcher mode 000 row, Git Bash isolation row). JSON valid; assert-expected-skips accepted the shape on a synthetic JUnit report (allowed the 5 matching skips, rejected an unlisted Git Bash skip). Missing-shell skips deliberately not listed. launcher.test.ts not in neverSkip (skips 3 rows by design). ci.yml unchanged this round.
+
+2026-12-12 01:10 windows review (CI): 5.1 step runs install.ps1 (& script) into RUNNER_TEMP with GETTY_BUN_TEST_PATH_KEY, parses the written launcher, checks .cmd CRLF; cleanup removes HKCU\Software\GettyBunTest and the temp home. Sound. The step also runs the real WM_SETTINGCHANGE broadcast on the runner (harmless). expected-skips-windows.json entries match the test names read (install.sh: prefix; two sh-launcher rows; Git Bash isolation row) but stay unverified until the first Windows run. Gate: no run of this candidate exists yet.
+
+2026-12-12 01:44 windows re-review (CI): expected-skips-windows.json needs no update. Every new Windows row is registered with IS_WIN true; the powershell/pwsh and Git Bash rows skip only where the shell is missing, and windows-latest has them. The three launcher names and the install.sh: prefix match the sources. Should-fix (risk, derived): the scenarios job has timeout-minutes 20 (ci.yml:24) and the Windows legs already took 12 and 13 min (run 48733611147). launcher.test.ts adds about 80 Windows rows on three routes, many with a fresh install.ps1 run (PowerShell start plus an Add-Type compile for the broadcast on every new test key), and install.test.ts about 17. The first run can time out red before it reports. Raise it for the Windows legs, or measure on the first push. Still unverified: no CI run of this candidate exists.
+
+2026-12-12 01:52 re-review (getty-bun-reviewer): APPROVE for a local commit; not run on GitHub, so the plan gate stays open until a pushed CI run. actionlint 1.7.12 on ci.yml 0 (also with shellcheck 0.10.0); render-launcher --check in the static job, install.sh/install.ps1 in the ASCII step, shellcheck of install.sh and of the launcher it writes into a throwaway HOME/GETTY_HOME. expected-skips-windows.json: the rows that skip on Windows by condition (launcher.test.ts:360, :405, :502 Git Bash isolation; install.sh: prefix) match the listed names; the Windows-only rows added later need no entry. Pre-existing, outside this card: publish.yml:130 SC2015 info under actionlint -shellcheck.
+
+Scenarios and real-download job timeout 20 -> 40 min (Windows legs took 12-13 min in run 48733611147; ~80 launcher + ~17 installer rows added). actionlint clean. expected-skips-windows.json re-checked against launcher.test.ts and install.test.ts: every skip name matches an entry, no new Windows skips.
+
+2026-12-12 01:58 windows final: READY pending the first Windows CI run. ci.yml:24 scenarios and :283 real download (which runs all of bootstrap/test too, :313) at 40 min: about 2x the measured 12-13 min plus the ~97 new rows (launcher.test.ts setDefaultTimeout 300 s per test); adequate margin, measure on the first run. expected-skips-windows.json: no change needed this round (no new Windows skip). The console.warn NOTE lines of the decoy rows land in scenarios.log (ci.yml:173 2>&1 tee); read them on the first run.
+
+2026-12-12 02:08 final review (getty-bun-reviewer): APPROVE for a local commit. ci.yml scenarios and real-download timeout-minutes 20->40 (:24, :283) read; actionlint 1.7.12 on ci.yml 0; with shellcheck on PATH only the pre-existing publish.yml:130 SC2015 info. CI static steps replayed here: render-launcher --check 0, ASCII of install.sh/install.ps1 0 hits, install.sh into a temp HOME/GETTY_HOME then shellcheck -s sh and dash -n on the launcher 0. Not run on GitHub.
+
+2026-12-12 02:15 Committed locally as b0e6205 (main, not pushed, not tagged). Windows and macOS have had no CI run of this change.
