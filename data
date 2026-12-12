@@ -1,0 +1,13 @@
+---
+class: standard
+created: 2026-12-12T01:21:07Z
+id: 110
+priority: low
+status: backlog
+tags:
+- launcher
+title: 'Launcher: may a plugin''s ensure refresh the user launcher?'
+updated: 2026-12-12T01:21:07Z
+---
+
+Open by ADR 0017: plugins do not create the launcher. Decide (owner) whether a plugin starter may later refresh <GETTY_HOME>/bin/getty-bun, never replacing a newer release by an older one (hub finding skills-python-inventur 2.5 point 6). Needs a comparable launcher release (getty-bun --version).
