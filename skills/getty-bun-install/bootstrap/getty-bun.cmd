@@ -4,8 +4,14 @@ rem getty-bun.cmd: the polyglot of Getty's Bun runtime for Claude Code hooks in 
 rem form, docs/adr/0010 in getty-bun. It holds no pin and picks no version. As a batch
 rem file, run by cmd.exe when PowerShell or cmd calls it, it runs the getty-bun.ps1 next
 rem to it under Windows PowerShell 5.1 by its absolute path, never one found in the
-rem working directory, with the arguments as given and exits with its exit code. Keep
-rem this part free of labels, goto and blocks: the file has LF line endings.
+rem working directory, with the arguments as given and exits with its exit code. Called
+rem by a quoted bare name, cmd.exe takes the working directory for this file's own: the
+rem check for getty-bun.cmd there then fails with exit 1. Keep this part free of labels,
+rem goto and multi-line blocks: the file has LF line endings. Why each line:
+rem bootstrap/README.md, "Polyglot".
+setlocal EnableExtensions DisableDelayedExpansion
+set "ERRORLEVEL="
+if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it by its full path& exit /b 1)
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0getty-bun.ps1" %*
 exit /b %ERRORLEVEL%
 ::getty-bun-sh

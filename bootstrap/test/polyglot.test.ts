@@ -30,7 +30,7 @@
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   IS_WIN,
@@ -58,6 +58,41 @@ const IS_LINUX = process.platform === "linux";
 
 setDefaultTimeout(300_000);
 afterEach(cleanupAll);
+
+// ---------------------------------------------------------------------------------------
+// The batch side as text (k111): what cmd.exe runs, between the two here-document delimiter lines.
+// Its hazards are the launcher .cmd's (k115, k116): command extensions, a caller's ERRORLEVEL
+// variable, and %~dp0 naming the working directory when the file is called by a quoted bare name.
+const DELIMITER = "::getty-bun-sh";
+async function batchPart() {
+  const text = await readFile(join(import.meta.dir, "..", POLYGLOT_FILE), "utf8");
+  const all = text.split("\n");
+  expect(all[0]).toBe(`:<<"${DELIMITER}"`);
+  const end = all.indexOf(DELIMITER);
+  expect(end, "the closing delimiter line is missing").toBeGreaterThan(1);
+  const batch = all.slice(1, end);
+  const commands = batch.filter((l) => l !== "" && !/^rem( |$)/i.test(l));
+  return { text, batch, commands };
+}
+
+describe(`getty-bun.cmd batch side (k111) [${STARTER}]`, () => {
+  test("LF line endings only, and no label or goto in the batch part besides the delimiter lines", async () => {
+    const { text, batch, commands } = await batchPart();
+    expect(text.includes("\r"), "the file has a CR").toBe(false);
+    expect(batch.filter((l) => /^\s*:/.test(l)), "a label line").toEqual([]);
+    expect(commands.filter((l) => /\bgoto\b|\bcall\s+:/i.test(l)), "goto or call :label").toEqual([]);
+  });
+
+  test("before the first %~dp0: extensions on, ERRORLEVEL cleared, then the own-directory guard; exit /b %ERRORLEVEL% stays last", async () => {
+    const { commands } = await batchPart();
+    const first = commands.findIndex((l) => l.includes("%~dp0"));
+    expect(first, "no line uses %~dp0").toBeGreaterThanOrEqual(0);
+    expect(commands.slice(0, first)).toEqual(["@echo off", "setlocal EnableExtensions DisableDelayedExpansion", 'set "ERRORLEVEL="']);
+    const guard = commands[first]!;
+    expect(guard, "the first %~dp0 line is not the single-line guard").toMatch(/^if not exist "%~dp0getty-bun\.cmd" \(>&2 echo getty-bun: [^()]*& exit \/b 1\)$/);
+    expect(commands.at(-1)).toBe("exit /b %ERRORLEVEL%");
+  });
+});
 
 // ---------------------------------------------------------------------------------------
 // THE HOOK LINE. `dot` is the dot-source operator, the path is double-quoted as a host's
@@ -360,6 +395,107 @@ describe(`item 6: the .cmd polyglot dot-sourced in shell form [${STARTER}]`, () 
       expectExit(r, 7);
       expect(Buffer.from(r.stdout).equals(Buffer.from(input)), `stdout ${JSON.stringify(r.out)}, stderr ${JSON.stringify(r.err)}`).toBe(true);
     });
+  }
+
+  // k111, the batch side under cmd.exe's edge cases. Derived from cmd.exe's rules, first run is CI.
+  if (IS_WIN) {
+    const cmdExe = process.env.ComSpec ?? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+    let wrappers = 0;
+    /** A batch file of the given lines: command lines Bun.spawn would escape are written here as cmd.exe reads them. */
+    async function batCall(sb: Sandbox, body: string, cwd: string) {
+      const bat = join(sb.tmp, `polyglot-${++wrappers}.bat`);
+      await writeFile(bat, `@echo off\r\n${body}\r\n`);
+      return run([cmdExe, "/d", "/c", bat], { env: hookEnv(sb), cwd, timeoutMs: 120_000 });
+    }
+    const polyglot = (sb: Sandbox) => join(sb.root, "bootstrap", POLYGLOT_FILE);
+
+    test("cmd.exe: an ERRORLEVEL variable in the environment changes no exit code: entry 7 gives 7, entry 0 gives 0 (k111)", async () => {
+      const { sb } = await installed();
+      for (const want of [7, 0]) {
+        const r = await run([cmdExe, "/d", "/c", polyglot(sb), "run", "entries/echo.ts", String(want)], {
+          env: { ...hookEnv(sb), ERRORLEVEL: "5" },
+          cwd: sb.cwd,
+          stdin: "x\n",
+          timeoutMs: 120_000,
+        });
+        expect(r.code, `entry ${want}: stderr ${JSON.stringify(r.err)}`).toBe(want);
+      }
+    });
+
+    test("cmd /e:off (command extensions off): the .cmd passes the entry's exit code 7 (k111)", async () => {
+      const { sb } = await installed();
+      // control: `if defined` needs extensions, so the line prints EXT_ON under /e:on and not under /e:off
+      const probe = "if defined ComSpec (echo EXT_ON) else echo EXT_OFF";
+      const on = await batCall(sb, `"%ComSpec%" /d /e:on /c "${probe}"`, sb.cwd);
+      const off = await batCall(sb, `"%ComSpec%" /d /e:off /c "${probe}"`, sb.cwd);
+      expect(on.out.trim(), `control /e:on: stderr ${JSON.stringify(on.err)}`).toBe("EXT_ON");
+      expect(off.out, `control: extensions are not off under /e:off (stderr ${JSON.stringify(off.err)})`).not.toContain("EXT_ON");
+      // the nested cmd's code, read on its own line and passed on by an explicit exit /b (k115)
+      const r = await batCall(sb, `"%ComSpec%" /d /e:off /s /c ""${polyglot(sb)}" run entries/echo.ts 7"\r\nexit /b %ERRORLEVEL%`, sb.cwd);
+      expect(r.code, `stdout ${JSON.stringify(r.out)}, stderr ${JSON.stringify(r.err)}`).toBe(7);
+    });
+
+    for (const quoted of ['"getty-bun"', '"getty-bun.cmd"']) {
+      test(`cmd.exe: called as ${quoted} through PATH from another directory, a decoy getty-bun.ps1 there never runs (k111)`, async () => {
+        const { sb } = await installed();
+        const decoy = join(sb.tmp, "decoy dir");
+        const marker = join(sb.tmp, "decoy-ran.txt");
+        await mkdir(decoy, { recursive: true });
+        await writeFile(join(decoy, "getty-bun.ps1"), `[IO.File]::WriteAllText(${psq(marker)}, 'ran')\r\nexit 3\r\n`);
+        const line = `"%ComSpec%" /d /s /c "${quoted} run entries/echo.ts 7"`;
+        const r = await batCall(sb, `set "PATH=${join(sb.root, "bootstrap")};%PATH%"\r\n${line}\r\nexit /b %ERRORLEVEL%`, decoy);
+        expect(existsSync(marker), `the decoy ran (exit ${r.code}, stderr ${JSON.stringify(r.err)})`).toBe(false);
+        // cmd.exe may or may not give a quoted name its own directory: it runs the real starter (7) or the guard
+        // refuses (1). Either keeps the decoy from running; the log records which one the CI run saw.
+        console.warn(`[bootstrap-test] NOTE polyglot decoy row ${quoted}: exit ${r.code}`);
+        if (r.code !== 7) {
+          expectExit(r, 1);
+          expect(r.out).toBe("");
+          expect(r.err).toMatch(/getty-bun: getty-bun\.cmd cannot tell its own directory/);
+        }
+      });
+    }
+
+    // The rows above reach the guard only if cmd.exe gives a quoted name the working directory. This one always
+    // does: the file, renamed, stands next to a decoy getty-bun.ps1 and no getty-bun.cmd. Each row first shows,
+    // with a getty-bun.cmd placeholder there, that the same call runs the decoy and leaves its marker.
+    async function guardRow(call: (renamed: string, words: string[]) => string[]) {
+      const sb = await sandbox();
+      const dir = join(sb.tmp, "renamed dir");
+      const marker = join(sb.tmp, "decoy-ran.txt");
+      const renamed = join(dir, "renamed.cmd");
+      const placeholder = join(dir, POLYGLOT_FILE);
+      await mkdir(dir, { recursive: true });
+      await copyFile(polyglot(sb), renamed);
+      await writeFile(join(dir, "getty-bun.ps1"), `[IO.File]::WriteAllText(${psq(marker)}, 'ran')\r\nexit 3\r\n`);
+      const argv = call(renamed, ["run", "entries/echo.ts", "7"]);
+      const opts = { env: hookEnv(sb), cwd: sb.cwd, timeoutMs: 120_000 };
+
+      await writeFile(placeholder, "");
+      const control = await run(argv, opts);
+      expectExit(control, 3);
+      expect(existsSync(marker), `control: the decoy left no marker (stderr ${JSON.stringify(control.err)})`).toBe(true);
+      await rm(marker);
+      await rm(placeholder);
+
+      const r = await run(argv, opts);
+      expect(existsSync(marker), `the decoy ran (exit ${r.code}, stderr ${JSON.stringify(r.err)})`).toBe(false);
+      expectExit(r, 1);
+      expect(r.out).toBe("");
+      expect(r.err.split(/\r?\n/).filter((l) => l !== ""), `stderr ${JSON.stringify(r.err)}`).toEqual([
+        "getty-bun: getty-bun.cmd cannot tell its own directory; call it by its full path",
+      ]);
+    }
+
+    test("cmd /d /c renamed.cmd by full path, no getty-bun.cmd next to it: the guard refuses, a decoy getty-bun.ps1 there never runs (k111)", async () => {
+      await guardRow((renamed, words) => [cmdExe, "/d", "/c", renamed, ...words]);
+    });
+
+    for (const shell of shells.filter((s) => s.words === HOOK.powershell)) {
+      shellTest(shell, `${shell.name}: the hook line on renamed.cmd, no getty-bun.cmd next to it: the guard refuses, a decoy getty-bun.ps1 there never runs (k111)`, async () => {
+        await guardRow((renamed, words) => shell.argv(shell.words(renamed, words)));
+      });
+    }
   }
 
   // dash's "." ignores the arguments after the file name, so the polyglot re-runs the shell's own

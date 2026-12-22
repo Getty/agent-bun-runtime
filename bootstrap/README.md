@@ -513,17 +513,20 @@ working directory first. Why each part:
   `exit /b` at the offset `cmd.exe` resumes at. A release that changes these lines moves
   that offset, and a `.cmd` running across that one update can read mid-line (a
   `cmd.exe` error, exit 9009 instead of the entry's code). (Derived from users' reports of
-  `cmd.exe` re-reading a running batch file at its saved offset; no documentation cited;
-  not checked on Windows.)
+  `cmd.exe` re-reading a running batch file at its saved offset; no documentation cited.
+  Executed: the file replaced by a longer release's while an entry ran, the entry's 7 came
+  back, CI 48932037826; a release that changes these lines: not checked.)
 - *Its own directory.* Started by a quoted bare name (`"getty-bun" x.js`) from another
   directory, `cmd.exe` gives `%~dp0` in the main body the working directory, a known
   `cmd.exe` bug; that would run a `getty-bun-launcher.ps1` lying in the user's project with
   `-ExecutionPolicy Bypass`. In a called label (`call :getty_bun_cmd_dir`) `cmd.exe`
   computes the batch file's path again and `%~dp0` names its real directory (documented by
-  users as the workaround, Microsoft Q&A "how to get my own path in a batch file"; not
-  checked on Windows). Should that fail too, the subroutine fails closed: it sets
-  `GETTY_BUN_CMD_DIR` only when `getty-bun.cmd` and `getty-bun-launcher.ps1` are both in
-  that directory, else one `getty-bun: ` line and exit 1. What stays: a directory holding
+  users as the workaround, Microsoft Q&A "how to get my own path in a batch file";
+  executed, CI 48932037826: called as `"getty-bun"` and `"getty-bun.cmd"` it found its own
+  directory, and the decoy did not run). Should that fail too, the subroutine fails
+  closed: it sets `GETTY_BUN_CMD_DIR` only when `getty-bun.cmd` and
+  `getty-bun-launcher.ps1` are both in that directory, else one `getty-bun: ` line and
+  exit 1. What stays: a directory holding
   both files, which a bare `getty-bun` in `cmd.exe` would run anyway (`cmd.exe` looks in
   the working directory first).
 - *No variable left behind.* `setlocal` restores a `GETTY_BUN_CMD_DIR` of the caller's
@@ -532,10 +535,11 @@ working directory first. Why each part:
 - *Exit code.* `exit /b %ERRORLEVEL%` passes PowerShell's exit code on, as in the
   polyglot (executed there: `cmd.exe /d /c getty-bun.cmd run` and the polyglot rows under
   Windows PowerShell 5.1 and 7 gave the entry's 7, CI 48918366768); for this file, after
-  `setlocal`, `call` and the compound PowerShell line, derived, not checked on Windows until
-  the next Windows CI run (k115). A bare `exit /b` did not: through `cmd.exe` and through PowerShell's bare
-  name, every code came back as 0 (executed, CI 48918366768, k115; why inside `cmd.exe`:
-  not established). `%ERRORLEVEL%` reads a variable named `ERRORLEVEL` from the
+  `setlocal`, `call` and the compound PowerShell line, executed too: entry 7 gave 7 and
+  entry 0 gave 0 with `ERRORLEVEL=5` in the environment, CI 48932037826 (k115). A bare
+  `exit /b` did not: through `cmd.exe` and through PowerShell's bare name, every code came
+  back as 0 (executed, CI 48918366768, k115; why inside `cmd.exe`: not established).
+  `%ERRORLEVEL%` reads a variable named `ERRORLEVEL` from the
   environment instead, where one is set, so the file clears that variable first, before
   PowerShell starts: neither PowerShell nor Bun sees one. Not after PowerShell: a
   successful `set` in a `.cmd` file resets the `ERRORLEVEL` to 0 (documented by SS64,
@@ -547,14 +551,14 @@ working directory first. Why each part:
   the setlocal command was run" (documented, Microsoft Learn,
   [setlocal](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/setlocal),
   whose example checks it with `verify other 2>nul` and `if errorlevel 1`), so the file
-  turns them on for itself. Not checked on Windows yet; the Windows row under `cmd /e:off`
-  in `bootstrap/test/launcher.test.ts` checks the switch.
+  turns them on for itself. (Executed under `cmd /e:off`: entry 7 gave 7 and `--version` its
+  line, CI 48932037826, `bootstrap/test/launcher.test.ts`, k116.)
 - *`DisableDelayedExpansion`.* A `!` in the directory or in the arguments stays a `!`
   under `cmd /v:on` or the `DelayedExpansion` registry value too.
 - *`SystemRoot`.* In a batch file an unset `%SystemRoot%` expands to nothing, which would
   make the path `\System32\...\powershell.exe` on the current drive, a directory a
   standard user may be able to create at `C:\` (its default ACL; derived, not checked);
-  the subroutine fails with one line and exit 1 instead (not checked on Windows).
+  the subroutine fails with one line and exit 1 instead (executed, CI 48932037826).
 - *CRLF.* `install.ps1` writes it with CRLF: `cmd.exe`'s label search (`call :label`)
   is unreliable in an LF-only batch file.
 
@@ -614,11 +618,11 @@ each `PATHEXT` extension; npm and VS Code ship the same pair, `npm` and `npm.cmd
 and `code.cmd`); Git Bash runs only the extensionless `getty-bun` (MSYS adds `.exe`, never
 `.cmd`). Evidence: documented only that PowerShell on Windows treats the `PATHEXT`
 extensions as executable (about_Command_Precedence, "Run external executables", checked
-2026-12-12); the `.ps1` precedence (ADR 0017, npm's `npm.ps1` error) and the extensionless
-file being skipped are derived from that and the npm and VS Code layouts, not executed.
-On Windows not checked yet; CI rows: `bootstrap/test/launcher.test.ts`, "launcher on
-Windows" (`Get-Command getty-bun` and a bare `getty-bun --version` under `Restricted`,
-Windows PowerShell 5.1 and pwsh 7 legs; k106, k107), not run for this candidate.
+2026-12-12); the `.ps1` precedence (ADR 0017, npm's `npm.ps1` error) is derived, not
+executed. Executed, CI 48932037826, Windows PowerShell 5.1 and pwsh 7 legs: with all three
+files in the directory, `Get-Command getty-bun` gives `getty-bun.cmd` and a bare
+`getty-bun --version` works under `Restricted` (`bootstrap/test/launcher.test.ts`,
+"launcher on Windows", k106, k107); the bare name also runs from `cmd.exe` and Git Bash.
 
 ### Install: `install.ps1`
 
@@ -687,15 +691,17 @@ same through the sh launcher's Git Bash forwarding with a fake `uname`, `cygpath
 `powershell.exe`; `install.ps1` off Windows refusing with one line (exit 1 as `-File`, the
 session going on under `iex`, nothing left in it); a copy with the Windows check removed
 wrote the three files byte for byte as rendered (the `.cmd` with CRLF) and replaced them on
-a second run. On Windows, CI 48918366768 (b0e6205) executed the `.cmd`'s own-directory
-and `SystemRoot` checks (exit 1, passed) and showed a bare `exit /b` returning 0 (k115).
-Not checked yet: anything else on Windows (the `.cmd`'s `exit /b %ERRORLEVEL%`, the
-registry edit, whose rows' helper wrote no value in that run, the broadcast, which file a
-bare `getty-bun` runs, `$LASTEXITCODE` under `iex`, Windows PowerShell 5.1). CI rows: `bootstrap/test/install.test.ts`,
-"install.ps1", and `bootstrap/test/launcher.test.ts`, "launcher on Windows" and the
-`cmd.exe` and PowerShell routes, on the Windows PowerShell 5.1 and pwsh 7 legs (k106,
-k107); no CI run of this candidate exists. A desktop session (windows-developer): not
-checked.
+a second run. On Windows, CI 48918366768 (b0e6205) showed a bare `exit /b` returning 0
+(k115). CI 48932037826 (9ce2976) passed every row it ran of
+`bootstrap/test/install.test.ts` and `bootstrap/test/launcher.test.ts` on the Windows
+PowerShell 5.1 and pwsh 7 legs (k106, k107), among them: the `Path` edit in a test key (a
+missing value created as `REG_EXPAND_SZ`, `REG_EXPAND_SZ` and `REG_SZ` kept, no duplicate
+entry), `$LASTEXITCODE` 1 and 0 under `iex` (the file piped in with `Get-Content -Raw`),
+and the bare name through `cmd.exe`, PowerShell and Git Bash. Not checked: whether the
+broadcast reaches Explorer (no row looks at it), the `irm` download itself, the copy where
+`File.Replace` fails, and, skipped in that run, an unreadable script file, the isolation
+row through Git Bash and the `sh` launcher's empty, trailing-colon, embedded-quote and
+trailing-backslash arguments; nor a desktop session (windows-developer).
 
 ### Render: `render-launcher.ts`
 
@@ -1883,7 +1889,7 @@ Limits: `bun.exe` joins the job a few milliseconds after it started
 leaves it running. The job binds Bun to the starter's own PowerShell process, nothing
 above it: its only handle lives in that PowerShell (`getty-bun.ps1:816-828`, `:877`).
 Through the polyglot's batch side (`cmd /c getty-bun.cmd`) or through Git Bash, both of
-which start Windows PowerShell 5.1 (`getty-bun.cmd:9`; `getty-bun.sh`
+which start Windows PowerShell 5.1 (`getty-bun.cmd:15`; `getty-bun.sh`
 `forward_to_powershell`), PowerShell is a child of the outer shell. Windows ends no
 children with their parent, so a kill of the outer shell's PID leaves PowerShell running,
 and with it the job's handle and `bun.exe`; the job ends Bun only when a kill reaches the
@@ -2198,6 +2204,9 @@ execs dash: one line, exit 1, within seconds).)
 **Batch side.** `cmd.exe` skips the first line (a label to it), and runs
 
 ```
+setlocal EnableExtensions DisableDelayedExpansion
+set "ERRORLEVEL="
+if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it by its full path& exit /b 1)
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0getty-bun.ps1" %*
 exit /b %ERRORLEVEL%
 ```
@@ -2210,9 +2219,10 @@ the user's project. `%~dp0` is the polyglot's own directory, `%*` the arguments 
 `cmd.exe` received them; `getty-bun.ps1` then reads them from its process command line
 (above, "Entry arguments"). LF line endings (`.gitattributes` `eol=lf`): `cmd.exe` runs
 an LF-only batch file line by line, but its label search for `goto` and `call :label` and
-its parenthesised blocks are unreliable there, so the batch part has none of them, and
-`cmd.exe` stops at `exit /b` before it reaches the POSIX part. (Executed, CI 46035250753,
-the Windows PowerShell 5.1 and pwsh 7 scenario legs, `bootstrap/test/polyglot.test.ts`:
+its multi-line parenthesised blocks are unreliable there, so the batch part has none of
+them (the check's parentheses open and close on one line), and `cmd.exe` stops at
+`exit /b` before it reaches the POSIX part. (Executed, CI 46035250753, the
+Windows PowerShell 5.1 and pwsh 7 scenario legs, `bootstrap/test/polyglot.test.ts`:
 the batch side dot-sourced from Windows PowerShell 5.1 and pwsh 7 passed stdin and stdout
 byte for byte with exit 7, the entry's arguments (but `'--%'` and `'-Command x'`, Entry
 arguments above; `--name`, `--name=value` and `--name=a:b` among them: executed, CI
@@ -2221,7 +2231,41 @@ failure as exit 1; `cmd.exe /d /c getty-bun.cmd` passed stdin and stdout byte fo
 with exit 7, with no dash arguments (`run entries/echo.ts 7`). Not checked: dash arguments
 given to `cmd.exe /d /c` directly, exit 2 through the PowerShell tail, a host that keeps stdin
 open through the polyglot, and the cost of the extra PowerShell start on a desktop: a
-windows-developer card.)
+windows-developer card. These runs had the PowerShell line and `exit /b %ERRORLEVEL%` only;
+the three lines before them came with k111.)
+
+The three lines before the PowerShell call (k111), as in the launcher's `getty-bun.cmd`
+("Windows launcher", above); none of it checked on Windows yet in this file. In the
+launcher's, the first two passed their rows, `cmd /e:off` and an `ERRORLEVEL` variable in
+the environment (executed, CI 48932037826, `bootstrap/test/launcher.test.ts`):
+
+- *`setlocal EnableExtensions DisableDelayedExpansion`.* `%~dp0`, `exit /b` and a dynamic
+  `%ERRORLEVEL%` need `cmd.exe`'s command extensions, which `cmd /e:off` or the registry
+  can turn off; `setlocal EnableExtensions` turns them on whatever the setting was
+  (documented, Microsoft Learn, setlocal). With delayed expansion off, a `!` in the
+  directory or the arguments stays a `!` under `cmd /v:on` or the `DelayedExpansion`
+  registry value too.
+- *`set "ERRORLEVEL="`.* A variable named `ERRORLEVEL` in the environment would shadow
+  `%ERRORLEVEL%`, so every run would end with its value instead of the starter's exit code.
+  It is cleared before PowerShell starts, so neither PowerShell nor the entry sees it; not
+  after, where a successful `set` in a `.cmd` file resets the `ERRORLEVEL` to 0 (documented
+  by SS64).
+- *`if not exist "%~dp0getty-bun.cmd"`.* Called by a quoted bare name found through `PATH`
+  (`"getty-bun.cmd" run x.js`), `cmd.exe` gives `%~dp0` the working directory, a known
+  `cmd.exe` bug; without the check a `getty-bun.ps1` lying in the user's project would
+  run with `-ExecutionPolicy Bypass`. The launcher's way round it, `call :label`,
+  needs the label search that LF line endings make unreliable, so this file fails closed:
+  one `getty-bun: ` line on stderr and exit 1. The hook line names the polyglot by its full
+  path and does not meet this. What stays: a working directory that
+  itself holds a `getty-bun.cmd` and a `getty-bun.ps1` passes the check, and that
+  `getty-bun.ps1` runs. `cmd.exe` looks in the working directory before `PATH`, so there a
+  bare name runs that directory's own `getty-bun.cmd` anyway, unless
+  `NoDefaultCurrentDirectoryInExePath` is set.
+
+`cmd.exe` reads a running batch file on from its old byte offset ("Windows launcher", "The
+same bytes in every release"), so a polyglot overwritten in place by one with other batch lines
+while a call runs can read mid-line once and end with a wrong exit code (derived; not
+checked).
 
 **Limits of the batch side.** What the environment around `cmd.exe` can do to the line,
 none of it checked on Windows:
@@ -2236,9 +2280,14 @@ none of it checked on Windows:
   the Windows directory, so the entry's `processCwd` is `C:\Windows`, not the project.
   (Derived from `cmd.exe`'s documented behavior; the stream of the warning and the rest:
   not checked.)
-- *`SystemRoot` unset.* `%SystemRoot%` then stays literal, the PowerShell path does not
-  exist, `cmd.exe` reports that on stderr and exits 9009, which `exit $LASTEXITCODE` passes
-  on. (Derived; not checked.)
+- *`SystemRoot` unset.* In a batch file `%SystemRoot%` then expands to nothing (it stays
+  literal only on an interactive `cmd.exe` line), so the path becomes
+  `\System32\WindowsPowerShell\v1.0\powershell.exe` on the current drive, the project's.
+  Normally nothing is there: `cmd.exe` reports that on stderr in its own words, not as a
+  `getty-bun: ` line, and the hook fails (with which exit code: not checked). A
+  `powershell.exe` that someone put there would run; a standard user may be able to create
+  that directory at a drive's root. The launcher's `getty-bun.cmd` checks for `SystemRoot`
+  first; the polyglot does not. (Derived; not checked.)
 - *`$` or a backtick in the plugin root.* PowerShell expands both inside the line's
   double quotes, looks for a polyglot that does not exist, writes its error on stderr and,
   with `$LASTEXITCODE` unset, the line exits 0: the hook fails open. (Derived from

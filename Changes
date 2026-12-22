@@ -6,6 +6,13 @@ Revision history for agent-bun-runtime
     helpers) set windowsHide, so they should open no console window on
     Windows; the window effect is not checked on Windows. The daily upgrade
     task that schtasks starts is not covered.
+  - getty-bun.cmd (the polyglot): its batch side turns command extensions on
+    and delayed expansion off, clears an inherited ERRORLEVEL variable so the
+    exit code is the starter's, and ends with one "getty-bun: " line and exit 1
+    when cmd.exe does not give it its own directory (a quoted bare name), in
+    place of running a getty-bun.ps1 from the working directory, unless that
+    directory holds a getty-bun.cmd too. Consumers re-render their starters;
+    contractVersion stays 1. Not run on Windows yet.
 
 0.3.5     2026-12-12 04:17:55Z
   - Release 0.3.5, npm tag latest. Both starters carry the launcher mode inert
