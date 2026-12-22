@@ -40,7 +40,8 @@ missing `uname` under Git Bash, the abort line when a signal stops the extractio
 (the user launcher `getty-bun` on PATH with `install.sh` and `install.ps1`, section "User launcher" below,
 [ADR 0017](adr/0017-user-launcher-on-path.md); both starters carry the launcher mode inert; `getty-bun.sh`
 only: `run-mcp` ends with exit 1 when `awk` is missing; no SDK change; see [Changes](../Changes)) is
-prepared as 0.3.5 (tag `v0.3.5`, on npm under `latest`) and not yet published.
+released as 0.3.5 (tag `v0.3.5`, on npm under `latest`; the first release whose GitHub release
+`publish.yml` created, [development.md](development.md), "Release checklist").
 Phase 3 onward is not implemented yet; 0.2.0 takes the macOS part of phase 4.
 Source: [handoff/2026-11-25-bun-runtime-handoff.md](handoff/2026-11-25-bun-runtime-handoff.md).
 Where this plan and the handoff disagree, this plan wins; the deviations are listed below
