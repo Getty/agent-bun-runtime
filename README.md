@@ -6,6 +6,16 @@ checksum-verified Bun on the user's machine and run a plugin's TypeScript with i
 SDK with the hook codecs for Codex and Claude Code. The starters need no Bun or Node
 beforehand.
 
+## Why
+
+A plugin runs on machines its author does not know. Written in Python or for Node, it
+depends on what is installed there, and a hook whose interpreter is missing fails in the
+background. Plugins on getty-bun bring their runtime along instead: the first start
+downloads one pinned Bun (about 51 MB), checks it against a SHA256 the plugin already
+carries, and puts it into `~/.getty`, where every plugin with the same pin shares it. It is
+the official Bun release, not a fork. What a hook call costs on Linux and Windows:
+[docs/hook-cost.md](docs/hook-cost.md).
+
 ## Install
 
 A plugin installs the consumer skills with skilletor, pinned to the release tag:
