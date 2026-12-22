@@ -1,0 +1,14 @@
+---
+class: standard
+created: 2026-12-22T02:13:14Z
+id: 119
+priority: medium
+status: backlog
+tags:
+- windows
+- sdk
+title: 'Upgrade schedule on Windows: the schtasks task probably opens a console window'
+updated: 2026-12-22T02:13:14Z
+---
+
+Split off from k109. src/upgrade.ts schedulePlan creates the daily task with schtasks /Create /SC DAILY and no /RU, /NP or /XML; the action is powershell.exe -File getty-bun.ps1 run ENTRY, or bun.exe SCRIPT. Both are console programs that Task Scheduler starts itself, so windowsHide in the SDK cannot reach that window. docs/upgrade.md already says "not checked on Windows". Candidate: conhost.exe --headless in front of /TR (limit 261 characters; undocumented by Microsoft as far as found). /NP is risky: no network credentials and it needs the batch logon right. Needs a real Windows desktop: window today, Logon Mode in schtasks /Query /V, window and Last Result with the prefix, upgrade.log written, claude and skilletor still work. The change would touch the /TR assertion in test/upgrade.test.ts and docs/upgrade.md.
