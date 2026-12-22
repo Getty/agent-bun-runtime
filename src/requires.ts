@@ -254,7 +254,7 @@ function defaultRun(command: string[], env: Readonly<Record<string, string | und
   try {
     const clean: Record<string, string> = {};
     for (const [key, value] of Object.entries(env)) if (value !== undefined) clean[key] = value;
-    const result = Bun.spawnSync(command, { env: clean, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 5000 });
+    const result = Bun.spawnSync(command, { env: clean, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 5000, windowsHide: true });
     if (!result.success) return undefined;
     return `${result.stdout.toString()}\n${result.stderr.toString()}`;
   } catch {

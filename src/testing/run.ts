@@ -41,6 +41,7 @@ export function killTree(proc: KillableProcess): void {
         cmd: [join(root, "System32", "taskkill.exe"), "/T", "/F", "/PID", String(proc.pid)],
         stdout: "ignore",
         stderr: "ignore",
+        windowsHide: true,
       });
       console.warn(`[killTree] taskkill /T /F /PID ${proc.pid}: exit ${r.exitCode}`);
     } catch (error) {

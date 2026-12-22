@@ -1,6 +1,11 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - SDK: the processes it starts itself (the upgrade runner, the tool version
+    probes of checkRequirements, the taskkill of killTree in the testing
+    helpers) set windowsHide, so they should open no console window on
+    Windows; the window effect is not checked on Windows. The daily upgrade
+    task that schtasks starts is not covered.
 
 0.3.5     2026-12-12 04:17:55Z
   - Release 0.3.5, npm tag latest. Both starters carry the launcher mode inert

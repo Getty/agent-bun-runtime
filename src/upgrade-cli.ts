@@ -12,7 +12,7 @@ export const bunRunner: Runner = async (cmd, args) => {
   if (!found) return { code: 127, out: `${cmd}: not found on PATH` };
   // A .cmd shim (skilletor on Windows) only runs through cmd.exe.
   const argv = /\.(cmd|bat)$/i.test(found) ? ["cmd.exe", "/d", "/s", "/c", found, ...args] : [found, ...args];
-  const p = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+  const p = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: "ignore", windowsHide: true });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out: out + err };
 };
