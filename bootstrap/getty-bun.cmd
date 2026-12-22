@@ -12,6 +12,7 @@ rem bootstrap/README.md, "Polyglot".
 setlocal EnableExtensions DisableDelayedExpansion
 set "ERRORLEVEL="
 if not exist "%~dp0getty-bun.cmd" (>&2 echo getty-bun: getty-bun.cmd cannot tell its own directory; call it by its full path& exit /b 1)
+if not defined SystemRoot (>&2 echo getty-bun: SystemRoot is not set; getty-bun.cmd runs Windows PowerShell from its System32& exit /b 1)
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0getty-bun.ps1" %*
 exit /b %ERRORLEVEL%
 ::getty-bun-sh

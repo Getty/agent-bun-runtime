@@ -11,8 +11,10 @@ Revision history for agent-bun-runtime
     exit code is the starter's, and ends with one "getty-bun: " line and exit 1
     when cmd.exe does not give it its own directory (a quoted bare name), in
     place of running a getty-bun.ps1 from the working directory, unless that
-    directory holds a getty-bun.cmd too. Consumers re-render their starters;
-    contractVersion stays 1. Not run on Windows yet.
+    directory holds a getty-bun.cmd too. With SystemRoot unset it ends the
+    same way, in place of running a powershell.exe from \System32 on the
+    current drive. Consumers re-render their starters; contractVersion stays
+    1. The SystemRoot check has not run on Windows yet.
   - SDK testing helpers: cleanupAll retries a temporary tree that is still
     held (EBUSY, EPERM, ENOTEMPTY, EACCES), with at most 2 s of waiting per
     call for all trees, and its warning names what is left; fs.rm alone tries

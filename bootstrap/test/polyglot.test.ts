@@ -64,6 +64,9 @@ afterEach(cleanupAll);
 // Its hazards are the launcher .cmd's (k115, k116): command extensions, a caller's ERRORLEVEL
 // variable, and %~dp0 naming the working directory when the file is called by a quoted bare name.
 const DELIMITER = "::getty-bun-sh";
+// k120: with SystemRoot unset the PowerShell line would run \System32\...\powershell.exe from the current drive's root.
+const SYSTEMROOT_GUARD =
+  "if not defined SystemRoot (>&2 echo getty-bun: SystemRoot is not set; getty-bun.cmd runs Windows PowerShell from its System32& exit /b 1)";
 async function batchPart() {
   const text = await readFile(join(import.meta.dir, "..", POLYGLOT_FILE), "utf8");
   const all = text.split("\n");
@@ -91,6 +94,18 @@ describe(`getty-bun.cmd batch side (k111) [${STARTER}]`, () => {
     const guard = commands[first]!;
     expect(guard, "the first %~dp0 line is not the single-line guard").toMatch(/^if not exist "%~dp0getty-bun\.cmd" \(>&2 echo getty-bun: [^()]*& exit \/b 1\)$/);
     expect(commands.at(-1)).toBe("exit /b %ERRORLEVEL%");
+  });
+
+  test("the SystemRoot guard is after setlocal and directly before the PowerShell line (k120)", async () => {
+    const { commands } = await batchPart();
+    const guard = commands.indexOf(SYSTEMROOT_GUARD);
+    expect(guard, "the batch part has no SystemRoot guard line").toBeGreaterThanOrEqual(0);
+    const setlocal = commands.indexOf("setlocal EnableExtensions DisableDelayedExpansion");
+    expect(setlocal, "no setlocal line").toBeGreaterThanOrEqual(0);
+    expect(guard, "the guard is not after setlocal").toBeGreaterThan(setlocal);
+    const powershell = commands.findIndex((l) => l.includes("\\powershell.exe"));
+    expect(powershell, "no line runs powershell.exe").toBeGreaterThanOrEqual(0);
+    expect(commands[powershell - 1], "the line before the PowerShell line is not the guard").toBe(SYSTEMROOT_GUARD);
   });
 });
 
@@ -398,17 +413,16 @@ describe(`item 6: the .cmd polyglot dot-sourced in shell form [${STARTER}]`, () 
   }
 
   // k111, the batch side under cmd.exe's edge cases. Derived from cmd.exe's rules, first run is CI.
+  const cmdExe = process.env.ComSpec ?? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+  let wrappers = 0;
+  /** A batch file of the given lines: command lines Bun.spawn would escape are written here as cmd.exe reads them. */
+  async function batCall(sb: Sandbox, body: string, cwd: string) {
+    const bat = join(sb.tmp, `polyglot-${++wrappers}.bat`);
+    await writeFile(bat, `@echo off\r\n${body}\r\n`);
+    return run([cmdExe, "/d", "/c", bat], { env: hookEnv(sb), cwd, timeoutMs: 120_000 });
+  }
+  const polyglot = (sb: Sandbox) => join(sb.root, "bootstrap", POLYGLOT_FILE);
   if (IS_WIN) {
-    const cmdExe = process.env.ComSpec ?? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
-    let wrappers = 0;
-    /** A batch file of the given lines: command lines Bun.spawn would escape are written here as cmd.exe reads them. */
-    async function batCall(sb: Sandbox, body: string, cwd: string) {
-      const bat = join(sb.tmp, `polyglot-${++wrappers}.bat`);
-      await writeFile(bat, `@echo off\r\n${body}\r\n`);
-      return run([cmdExe, "/d", "/c", bat], { env: hookEnv(sb), cwd, timeoutMs: 120_000 });
-    }
-    const polyglot = (sb: Sandbox) => join(sb.root, "bootstrap", POLYGLOT_FILE);
-
     test("cmd.exe: an ERRORLEVEL variable in the environment changes no exit code: entry 7 gives 7, entry 0 gives 0 (k111)", async () => {
       const { sb } = await installed();
       for (const want of [7, 0]) {
@@ -497,6 +511,34 @@ describe(`item 6: the .cmd polyglot dot-sourced in shell form [${STARTER}]`, () 
       });
     }
   }
+
+  testWhen(
+    IS_WIN,
+    "Windows only: the batch side runs under cmd.exe",
+    "cmd.exe: SystemRoot unset: exit 1, one `getty-bun: SystemRoot is not set` line, getty-bun.ps1 does not run (k120)",
+    async () => {
+      const sb = await sandbox();
+      const marker = join(sb.tmp, "starter-ran.txt");
+      // a marker script in place of the sandbox's copy of the starter
+      await writeFile(join(sb.root, "bootstrap", "getty-bun.ps1"), `[IO.File]::WriteAllText(${psq(marker)}, 'ran')\r\nexit 3\r\n`);
+      const call = `call "${polyglot(sb)}" run entries/echo.ts 7\r\nexit /b %ERRORLEVEL%`;
+
+      // control: with SystemRoot the same lines run the marker script and pass its exit code on
+      const control = await batCall(sb, call, sb.cwd);
+      expectExit(control, 3);
+      expect(existsSync(marker), `control: no marker (stderr ${JSON.stringify(control.err)})`).toBe(true);
+      await rm(marker);
+
+      // Not through the spawn env: libuv copies SYSTEMROOT back from the parent when the child's block lacks it.
+      const r = await batCall(sb, `set "SystemRoot="\r\n${call}`, sb.cwd);
+      expect(existsSync(marker), `the starter ran (exit ${r.code}, stderr ${JSON.stringify(r.err)})`).toBe(false);
+      expectExit(r, 1);
+      expect(r.out).toBe("");
+      const lines = r.err.split(/\r?\n/).filter((l) => l !== "");
+      expect(lines, `stderr ${JSON.stringify(r.err)}`).toHaveLength(1);
+      expect(lines[0]).toMatch(/^getty-bun: SystemRoot is not set/);
+    },
+  );
 
   // dash's "." ignores the arguments after the file name, so the polyglot re-runs the shell's own
   // command line under bash (needs /proc, Linux). It must do so only for a line whose first
