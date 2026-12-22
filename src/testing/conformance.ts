@@ -106,11 +106,11 @@ export function conformance(c: ConformanceEntry): void {
     // The suite's own sandbox, off the module's cleanup list: a test file's `afterEach(cleanupAll)`
     // must not remove it between two scenarios, and this suite's end must not remove the test
     // file's own sandboxes.
-    // Both hooks carry their own bound: `bun test` gives a hook 5 s, the first `status` on a
+    // Both hooks carry their own bound: `bun test` gives a hook 5 s, and the first `status` on a
     // fresh GETTY_HOME takes 1.3 to 2.2 s on a warm Windows machine but more than 5 s on a cold
-    // CI runner (k87), and `removeTree`'s retries can take 11 s. `status` gets the bound of a
-    // scenario's run and is killed within the hook's (on Windows with its tree), so the hook
-    // fails with the starter's own error.
+    // CI runner (k87). `status` gets the bound of a scenario's run and is killed within the
+    // hook's (on Windows with its tree), so the hook fails with the starter's own error.
+    // `removeTree` waits at most 2 s for held files, on top of the removals themselves.
     beforeAll(async () => {
       sb = await createSandbox({ root: c.root ?? process.cwd() });
       if (c.via === "starter") await readySlot(sb, { timeoutMs: BOUND_MS - 5000 });

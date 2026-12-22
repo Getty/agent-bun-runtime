@@ -3,7 +3,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { removeTree, track } from "./env.js";
+import { trackTree } from "./env.js";
 
 export interface YamlFixtureOptions {
   /** Line ends of the written file; the text is normalized first. Default `lf`. */
@@ -20,7 +20,7 @@ export function withCrlf(text: string): string {
 /** A fresh temporary directory with the prefix `abr-yaml-`, removed by the next `cleanupAll()`. */
 export function yamlDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "abr-yaml-"));
-  track(() => removeTree(dir));
+  trackTree(dir);
   return dir;
 }
 

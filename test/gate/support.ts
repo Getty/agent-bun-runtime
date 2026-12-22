@@ -5,6 +5,7 @@ import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { removeTree } from "../../src/testing/env.js";
 
 export interface RunResult {
   code: number | null;
@@ -122,7 +123,7 @@ export async function buildConsumer(o: {
   // creeps in fail the install.
   await sh([process.execPath, "install"], root, { ...toolEnv, BUN_CONFIG_REGISTRY: "http://127.0.0.1:9/" }, "bun install");
   await sh([process.execPath, "build", join("src", "entry.ts"), "--target=bun", "--outfile", o.bundle], root, toolEnv, "bun build");
-  await rm(join(root, "node_modules"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await removeTree(join(root, "node_modules"));
   await rm(join(root, "src"), { recursive: true, force: true });
   await rm(join(root, "sdk.tgz"), { force: true });
 }

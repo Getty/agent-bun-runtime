@@ -22,6 +22,7 @@ import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTree } from "../../src/testing/env.js";
 import { GATE, H, OFFLINE_MIRROR, hostileEnv, makeHostile, markersLeft, type Harness, type Hostile, type Sandbox, type FixtureServer } from "./support.js";
 // undefined members while the gate is skipped; nothing below runs then
 const { REPO, buildEnv, expectExit, killTree, realRoutes, run, startServer, starter, starterCmd } = (H ?? {}) as Harness;
@@ -46,6 +47,9 @@ const LARGE_OUTPUT = `${JSON.stringify({
 const bytes = async (path: string) => await Bun.file(join(FIXTURES, path)).bytes();
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
+
+// removeTree can wait 2 s for a held file, on top of the removal: more room than a hook's 5 s.
+const CLEANUP_MS = 30_000;
 
 describe.skipIf(!GATE)(`phase 2 gate [${H?.STARTER ?? "skipped"}]`, () => {
   let tmp = "";
@@ -134,7 +138,7 @@ else process.exit(code);
       `process.env.ABR_GATE_DEFINE_SEEN = process.env.ABR_GATE_DEFINE ?? "";\nawait import("./entry.js");\n`,
     );
     // only the bundle runs: no node_modules, no sources
-    await rm(join(root, "node_modules"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await removeTree(join(root, "node_modules"));
     await rm(join(root, "src"), { recursive: true, force: true });
     await rm(join(root, "sdk.tgz"), { force: true });
 
@@ -159,8 +163,8 @@ else process.exit(code);
 
   afterAll(async () => {
     server?.stop();
-    if (tmp) await rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  });
+    if (tmp) await removeTree(tmp);
+  }, CLEANUP_MS);
 
   const runHook = (mode: "context" | "none", stdin: Uint8Array, root = sb.root) =>
     run(starterCmd(root, ["run", ENTRY, mode]), { env: sb.env, cwd: sb.cwd, stdin, timeoutMs: 120_000 });

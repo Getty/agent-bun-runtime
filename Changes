@@ -13,6 +13,10 @@ Revision history for agent-bun-runtime
     place of running a getty-bun.ps1 from the working directory, unless that
     directory holds a getty-bun.cmd too. Consumers re-render their starters;
     contractVersion stays 1. Not run on Windows yet.
+  - SDK testing helpers: cleanupAll retries a temporary tree that is still
+    held (EBUSY, EPERM, ENOTEMPTY, EACCES), with at most 2 s of waiting per
+    call for all trees, and its warning names what is left; fs.rm alone tries
+    once, as Bun 1.4.5 ignores its maxRetries. Not run on Windows yet.
 
 0.3.5     2026-12-12 04:17:55Z
   - Release 0.3.5, npm tag latest. Both starters carry the launcher mode inert

@@ -16,10 +16,11 @@
 // files, see test/fixtures/claude-code/README.md.
 // Temporary directories carry the prefix abr-gate- and go in this file's afterAll.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTree } from "../../src/testing/env.js";
 import {
   GATE,
   H,
@@ -61,6 +62,9 @@ const CLAUDE_CASES = [
   ["PreCompact compaction-instructions: plain text, outer spaces, two LFs", "input/pre-compact.manual.json", "pre-compact.compaction-instructions.untrimmed.out"],
   ["PostToolBatch add-context and notify-user", "input/post-tool-batch.json", "post-tool-batch.add-context.notify-user.out"],
 ] as const;
+
+// removeTree can wait 2 s for a held file, on top of the removal: more room than a hook's 5 s.
+const CLEANUP_MS = 30_000;
 
 describe.skipIf(!GATE)(`phase 2b gate, Claude Code and Codex payloads [${H?.STARTER ?? "skipped"}]`, () => {
   let tmp = "";
@@ -148,8 +152,8 @@ process.exit(
 
   afterAll(async () => {
     server?.stop();
-    if (tmp) await rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  });
+    if (tmp) await removeTree(tmp);
+  }, CLEANUP_MS);
 
   const hook = (host: "claude-code" | "codex", scenario: string, stdin: Uint8Array, ...more: string[]) =>
     run(starterCmd(sb.root, ["run", ENTRY, host, scenario, ...more]), { env: sb.env, cwd: sb.cwd, stdin, timeoutMs: 120_000 });

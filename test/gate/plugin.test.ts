@@ -25,11 +25,12 @@
 // itself (no skilletor runs: no CLI, no trust, no sync) and not a host.
 // Temporary directories carry the prefix abr-gate- and go in this file's afterAll.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTree } from "../../src/testing/env.js";
 import {
   GATE,
   H,
@@ -69,6 +70,9 @@ function loadNunjucks(): any {
   if (version !== NUNJUCKS_VERSION) throw new Error(`GETTY_BUN_TEST_NUNJUCKS=${dir} holds nunjucks ${version}, the gate renders with ${NUNJUCKS_VERSION}; ${how}`);
   return createRequire(pkgPath)("nunjucks");
 }
+
+// removeTree can wait 2 s for a held file, on top of the removal: more room than a hook's 5 s.
+const CLEANUP_MS = 30_000;
 
 describe.skipIf(!GATE)(`phase 2b gate, plugin from the install template [${H?.STARTER ?? "skipped"}]`, () => {
   let tmp = "";
@@ -132,8 +136,8 @@ process.exit(
   }, 600_000);
 
   afterAll(async () => {
-    if (tmp) await rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  });
+    if (tmp) await removeTree(tmp);
+  }, CLEANUP_MS);
 
   // Also in beforeAll (which fails the file when this does); a named test makes the report say why.
   test(`GETTY_BUN_TEST_NUNJUCKS points at nunjucks ${NUNJUCKS_VERSION}`, () => {

@@ -18,6 +18,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, cp } from "node:fs/pr
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTree } from "../../src/testing/env.js";
 import { run } from "../../src/testing/index.js";
 
 const GATE = process.env.GETTY_BUN_TEST_GATE === "1";
@@ -37,6 +38,9 @@ const TEST_ENTRY = `import { conformance, hostInput, sandbox } from "@getty/agen
 export { conformance, hostInput, sandbox };
 `;
 const KIT_SYMBOLS = ["conformance", "hostInput", "expectHostOutput", "readySlot", "makeHostile", "pinMatches", "getty-bun-testing", "CLAUDE_CODE_INPUTS"];
+
+// removeTree can wait 2 s for a held file, on top of the removal: more room than a hook's 5 s.
+const CLEANUP_MS = 30_000;
 
 describe.skipIf(!GATE)("the test kit and a hook bundle", () => {
   let tmp = "";
@@ -97,8 +101,8 @@ describe.skipIf(!GATE)("the test kit and a hook bundle", () => {
   }, BOUND_MS);
 
   afterAll(async () => {
-    if (tmp) await rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  });
+    if (tmp) await removeTree(tmp);
+  }, CLEANUP_MS);
 
   test("the package ships dist/testing and nothing of test/ or src/", () => {
     expect(listing).toContain("dist/testing/index.js");

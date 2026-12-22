@@ -5,7 +5,7 @@ import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildEnv, removeTree, scopedDirs, track } from "./env.js";
+import { buildEnv, scopedDirs, trackTree } from "./env.js";
 
 export interface Sandbox {
   /** The fresh temporary directory everything below lives in. */
@@ -69,7 +69,7 @@ export async function createSandbox(options: SandboxOptions): Promise<Sandbox> {
  */
 export async function sandbox(options: SandboxOptions): Promise<Sandbox> {
   const sb = await createSandbox(options);
-  track(() => removeTree(sb.tmp));
+  trackTree(sb.tmp);
   return sb;
 }
 
