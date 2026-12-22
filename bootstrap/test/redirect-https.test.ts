@@ -24,7 +24,7 @@
 //   GETTY_BUN_TEST_STARTER=sh|pwsh|powershell bun test bootstrap/test/redirect-https.test.ts
 
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -47,6 +47,7 @@ import {
   type FixtureServer,
   type Sandbox,
 } from "./lib/harness";
+import { removeTree } from "./lib/remove-tree";
 import { onPath, onlyTools } from "./lib/tools";
 
 setDefaultTimeout(180_000);
@@ -93,7 +94,7 @@ beforeAll(async () => {
   key = await readFile(keyFile, "utf8");
 });
 afterAll(async () => {
-  if (certDir !== "") await rm(certDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  if (certDir !== "") await removeTree(certDir);
 });
 
 // ---------------------------------------------------------------------------------------

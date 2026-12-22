@@ -9,7 +9,6 @@ import {
   mkdtemp,
   readdir,
   readFile,
-  rm,
   stat,
   writeFile,
 } from "node:fs/promises";
@@ -22,6 +21,7 @@ export { canonPath, samePath } from "./paths";
 export { targetsFor } from "./targets";
 import { targetsFor } from "./targets";
 import { archiveInfo, loadRealTable, tableWith, type Table } from "./table";
+import { removeTree } from "./remove-tree";
 
 export const IS_WIN = process.platform === "win32";
 export const REPO = resolve(import.meta.dir, "../../..");
@@ -349,10 +349,6 @@ export async function cleanupAll(): Promise<void> {
   }
 }
 
-async function rmTree(p: string): Promise<void> {
-  await rm(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-}
-
 export interface Sandbox {
   tmp: string;
   home: string; // GETTY_HOME (not created)
@@ -450,7 +446,7 @@ process.stdout.write(JSON.stringify({ ok: true, event: input.event ?? null }));
 
 export async function sandbox(opts: SandboxOptions = {}): Promise<Sandbox> {
   const tmp = realpathSync.native(await mkdtemp(join(tmpdir(), "getty-bun-test-"))); // long names; "RUNNER~1" 8.3 names on GitHub Windows runners are an assumption, not observed
-  track(() => rmTree(tmp));
+  track(() => removeTree(tmp));
   const home = join(tmp, opts.homeName ?? "getty-home");
   const userHome = join(tmp, "user-home");
   const root = join(tmp, opts.rootName ?? "consumer");

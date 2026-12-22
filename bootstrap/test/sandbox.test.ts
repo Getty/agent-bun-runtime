@@ -10,11 +10,12 @@
 //  - a sandbox scopes the cache and temp variables to itself, whatever the caller's are.
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOOTSTRAP, IS_WIN, REPO, STARTER, cleanupAll, exists, run, sandbox, samePath } from "./lib/harness";
+import { removeTree } from "./lib/remove-tree";
 
 setDefaultTimeout(300_000);
 afterEach(cleanupAll);
@@ -23,7 +24,7 @@ const TEST_DIR = join(BOOTSTRAP, "test");
 
 const mine: string[] = [];
 afterEach(async () => {
-  while (mine.length) await rm(mine.pop()!, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  while (mine.length) await removeTree(mine.pop()!);
 });
 
 describe(`suite hygiene (k43) [${STARTER}]`, () => {
@@ -65,7 +66,9 @@ describe(`suite hygiene (k43) [${STARTER}]`, () => {
     const log = `${r.out}\n${r.err}`;
     expect(log, "the child run did not run one test in each of two files").toMatch(/Ran 2 tests across 2 files/);
     const left = (await readdir(scratch)).filter((n) => n.startsWith("getty-bun-test-"));
-    expect(left, `left behind in ${scratch}`).toEqual([]);
+    // the child's cleanup warnings name the path that could not be removed and what was still in it (k117)
+    const warned = log.split(/\r?\n/).filter((l) => l.includes("[bootstrap-test] cleanup failed"));
+    expect(left, `left behind in ${scratch}; ${warned.join(" | ")}`).toEqual([]);
   });
 
   test("a sandbox scopes the cache and temporary directories to itself, whatever the caller set", async () => {

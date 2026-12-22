@@ -21,6 +21,7 @@ import {
   starterCmd,
   findGitBashExe,
 } from "./lib/harness";
+import { removeTree } from "./lib/remove-tree";
 
 const n = Number(process.argv[2] ?? 10);
 if (!Number.isInteger(n) || n < 1) {
@@ -152,6 +153,5 @@ try {
   console.log(`Starter overhead over the bare Bun: ${f(over)} ms median (target ${st.target}${IS_WIN ? ", Windows" : ""}).`);
 } finally {
   server.stop();
-  const { rm } = await import("node:fs/promises");
-  await rm(sb.tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await removeTree(sb.tmp);
 }

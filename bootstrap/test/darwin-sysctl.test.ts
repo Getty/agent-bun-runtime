@@ -16,7 +16,7 @@
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -33,6 +33,7 @@ import {
   track,
   type Sandbox,
 } from "./lib/harness";
+import { removeTree } from "./lib/remove-tree";
 import { testWhen } from "./lib/when";
 
 setDefaultTimeout(300_000);
@@ -68,7 +69,7 @@ async function seam(translated = 0): Promise<Seam> {
   track(() => server.stop());
   const sb = await sandbox({ mirror: server.url });
   const dir = await mkdtemp(join(await realpath(tmpdir()), "abr-k71-"));
-  track(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  track(() => removeTree(dir));
   const fake = join(dir, "bin");
   await mkdir(fake);
   await writeFile(join(fake, "uname"), "#!/bin/sh\necho 'Darwin x86_64'\n", { mode: 0o755 });

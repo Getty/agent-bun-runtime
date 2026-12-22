@@ -32,6 +32,7 @@ import {
   type RunResult,
   type Sandbox,
 } from "./lib/harness";
+import { removeTree } from "./lib/remove-tree";
 
 setDefaultTimeout(300_000);
 afterEach(cleanupAll); // this file removes its own sandboxes and servers
@@ -256,7 +257,7 @@ afterEach(async () => {
   while (mine.length) {
     const dir = mine.pop()!;
     try {
-      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      await removeTree(dir);
     } catch (e) {
       console.warn(`[bootstrap-test] cleanup of ${dir} failed: ${e}`);
     }
