@@ -1,0 +1,18 @@
+---
+class: standard
+created: 2026-12-12T01:21:07Z
+id: 110
+priority: low
+status: backlog
+tags:
+- launcher
+title: 'Launcher: may a plugin''s ensure refresh the user launcher?'
+updated: 2026-12-22T02:13:28Z
+---
+
+Open by ADR 0017: plugins do not create the launcher. Decide (owner) whether a plugin starter may later refresh <GETTY_HOME>/bin/getty-bun, never replacing a newer release by an older one (hub finding skills-python-inventur 2.5 point 6). Needs a comparable launcher release (getty-bun --version).
+
+2026-12-22 02:13 Recommendation (sweep agent-developer k45; not decided, the decision is the owner's): no refresh by a plugin's ensure; let ensure and the launcher at most say that a newer release exists.
+Why: (1) A plugin runs from a hook, without the user asking. Refreshing would let any installed plugin replace a command on the user's PATH, and the Bun pin that all skills run on, as a side effect. ADR 0017 keeps the two apart on purpose. (2) The starter does not hold the launcher files. It would have to carry them (install.ps1 is about 138 KB, install.sh about 66 KB, in every consumer) or download and run them from a hook. (3) "Never older over newer" needs a release comparison, including pre-releases, in sh and in PowerShell 5.1, a lock, and on Windows the replacement of a .cmd that cmd.exe may be reading. (4) Updating is one line today: run the installer again.
+If updates turn out to be missed in practice: an explicit word of the launcher itself ("getty-bun self-update"), or a step in the daily upgrade (src/upgrade.ts), which the user schedules on purpose. Both keep the change in the user's hands; both need the never-older rule. getty-bun --version already gives a comparable release.
+If the owner still wants ensure to refresh: only an existing launcher, never create one, only strictly newer stable releases, never fail the hook, with an opt-out.
