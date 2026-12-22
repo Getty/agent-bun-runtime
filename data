@@ -1,0 +1,18 @@
+---
+class: standard
+completed: 2026-12-22T02:25:21Z
+created: 2026-12-22T02:13:44Z
+id: 121
+priority: low
+started: 2026-12-22T02:23:07Z
+status: done
+tags:
+- docs
+- bootstrap
+title: 'bootstrap/README.md: launcher evidence paragraphs older than CI run 48932037826'
+updated: 2026-12-22T02:25:21Z
+---
+
+Found in k111. The evidence paragraph of the launcher (about lines 692-697) still calls everything else on Windows unchecked and says no CI run of the candidate exists, and the SystemRoot bullet (about line 557) says not checked on Windows; the launcher rows passed on the Windows legs of CI run 48932037826. Go through the launcher evidence once against that log. Lane: getty-bun-windows-worker.
+
+2026-12-22 02:25 Committed e672811 on main together with k111 (local, not pushed; agent-developer k45): launcher evidence in bootstrap/README.md updated from CI run 48932037826.
