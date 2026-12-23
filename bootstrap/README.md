@@ -2239,9 +2239,9 @@ The four lines before the PowerShell call (k111; the `SystemRoot` check k120), a
 launcher's `getty-bun.cmd` ("Windows launcher", above). The three k111 lines passed their
 rows on Windows: `cmd /e:off`, an `ERRORLEVEL` variable in the environment, and the
 own-directory check (executed, CI 50979089543, the Windows PowerShell 5.1 and pwsh 7
-scenario legs, `bootstrap/test/polyglot.test.ts`; no row turns delayed expansion on). That
-run predates the `SystemRoot` check, which has not run on Windows in this file; the
-launcher's passed its row with `SystemRoot` unset (executed, CI 48932037826,
+scenario legs, `bootstrap/test/polyglot.test.ts`; no row turns delayed expansion on). The
+`SystemRoot` check passed its row with `SystemRoot` unset (executed, CI 51377697055, the same
+legs and test), as the launcher's did (executed, CI 48932037826,
 `bootstrap/test/launcher.test.ts`):
 
 - *`setlocal EnableExtensions DisableDelayedExpansion`.* `%~dp0`, `exit /b` and a dynamic
@@ -2275,17 +2275,22 @@ launcher's passed its row with `SystemRoot` unset (executed, CI 48932037826,
   `\System32\WindowsPowerShell\v1.0\powershell.exe` on the current drive, the project's,
   where a standard user may be able to create that directory at the drive's root, and a
   `powershell.exe` put there would run. (Derived; not checked.) The check ends the call with
-  one `getty-bun: ` line on stderr and exit 1 instead. `set "SystemRoot="` removes the
+  one `getty-bun: ` line on stderr and exit 1 instead (executed, CI 51377697055, the same
+  legs: `getty-bun.ps1` did not run). `set "SystemRoot="` removes the
   variable, so for `cmd.exe` empty and unset are the same. `if defined` needs the command
   extensions, so the check comes after `setlocal`.
 
 `cmd.exe` reads a running batch file on from its old byte offset ("Windows launcher", "The
 same bytes in every release"), so a polyglot overwritten in place by one with other batch lines
 while a call runs can read mid-line once and end with a wrong exit code (derived; not
-checked).
+checked). From the polyglot of 0.2.0 to 0.3.5 (the same bytes in all of them) to this one,
+`cmd.exe` would resume at byte 690, the old `exit /b` after the PowerShell line, which here
+lies inside a `rem` line before the PowerShell line: the rest of that comment
+would run as a command, and then the lines after it, so the entry could run a second time
+(offsets computed from the files; the rest derived, not run on Windows).
 
 **Limits of the batch side.** What the environment around `cmd.exe` can do to the line,
-none of it checked on Windows:
+none of it checked on Windows but the unset `SystemRoot`:
 
 - *AutoRun.* PowerShell starts a `.cmd` as `cmd.exe /c <file> <args>`, without `/d`, so a
   `Command Processor\AutoRun` registry value (`conda init` writes one) runs first; its
@@ -2298,8 +2303,8 @@ none of it checked on Windows:
   (Derived from `cmd.exe`'s documented behavior; the stream of the warning and the rest:
   not checked.)
 - *`SystemRoot` unset or wrong.* Unset: one `getty-bun: SystemRoot is not set ...` line,
-  exit 1 (above). A `SystemRoot` set to another directory is not detected: `cmd.exe` runs the
-  `powershell.exe` under it. (Derived; not checked.)
+  exit 1 (executed, above). A `SystemRoot` set to another directory is not detected: `cmd.exe`
+  runs the `powershell.exe` under it. (Derived; not checked.)
 - *`$` or a backtick in the plugin root.* PowerShell expands both inside the line's
   double quotes, looks for a polyglot that does not exist, writes its error on stderr and,
   with `$LASTEXITCODE` unset, the line exits 0: the hook fails open. (Derived from

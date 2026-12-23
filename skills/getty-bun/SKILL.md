@@ -243,6 +243,14 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
 - **`stopped by a signal before Bun started`** (POSIX starter; from 0.3.4 also during extraction):
   a HUP, INT or TERM ended the install; before 0.3.4 the line could be lost there (dash and
   BusyBox sh; bash for an INT). Exit 1; the stage is removed. Run `ensure` again.
+- **`getty-bun.cmd cannot tell its own directory …`** (Windows; a plugin's `getty-bun.cmd`
+  after 0.3.5, the user launcher's from 0.3.5): it found no
+  `getty-bun.cmd` in the directory `cmd.exe` gave as its own. A plugin's was called by a
+  quoted bare name through `PATH`, or renamed; the launcher's was renamed, or `cmd.exe`
+  did not give it its directory. Call it by its full path and keep the name `getty-bun.cmd`.
+- **`SystemRoot is not set …`** (Windows; the same files and versions): the host or a
+  wrapper started it without the `SystemRoot` variable, which it needs to find Windows
+  PowerShell. Pass the variable through (normally `C:\Windows`).
 - **`checksum mismatch …`** or **`version mismatch …`**: the download is not the pinned
   archive (a proxy rewriting it, a wrong mirror). Nothing was published; fix the source,
   never the pin.

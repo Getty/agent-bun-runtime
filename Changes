@@ -1,6 +1,12 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
+  - Of the three starter files only getty-bun.cmd, the polyglot, changes
+    since 0.3.5; getty-bun.sh, getty-bun.ps1 and the Bun pin do not. Only
+    consumers that ship the polyglot re-render it for this change. The SDK has
+    no new exports. Coming from 0.3.4, 0.3.5's starters apply too: a test that
+    matches getty-bun.sh's exec line now expects "$entry_path", not
+    "$root/$entry".
   - SDK: the processes it starts itself (the upgrade runner, the tool version
     probes of checkRequirements, the taskkill of killTree in the testing
     helpers) set windowsHide, so they should open no console window on
@@ -11,14 +17,17 @@ Revision history for agent-bun-runtime
     exit code is the starter's, and ends with one "getty-bun: " line and exit 1
     when cmd.exe does not give it its own directory (a quoted bare name), in
     place of running a getty-bun.ps1 from the working directory, unless that
-    directory holds a getty-bun.cmd too. With SystemRoot unset it ends the
-    same way, in place of running a powershell.exe from \System32 on the
-    current drive. Consumers re-render their starters; contractVersion stays
-    1. The SystemRoot check has not run on Windows yet.
+    directory holds a getty-bun.cmd too. The file must keep the name
+    getty-bun.cmd: a renamed copy, which worked in 0.3.5, now ends with exit 1
+    under cmd.exe unless a getty-bun.cmd sits beside it. With SystemRoot unset
+    the file ends with its own line and exit 1, where it could run a
+    powershell.exe from \System32 on the current drive before. contractVersion
+    stays 1.
   - SDK testing helpers: cleanupAll retries a temporary tree that is still
     held (EBUSY, EPERM, ENOTEMPTY, EACCES), with at most 2 s of waiting per
     call for all trees, and its warning names what is left; fs.rm alone tries
-    once, as Bun 1.4.5 ignores its maxRetries. Not run on Windows yet.
+    once, as Bun 1.4.5 ignores its maxRetries. The retry loop ran on Windows
+    with injected errors; a really held file was not tested.
 
 0.3.5     2026-12-12 04:17:55Z
   - Release 0.3.5, npm tag latest. Both starters carry the launcher mode inert
