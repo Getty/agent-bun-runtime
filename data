@@ -1,0 +1,21 @@
+---
+class: standard
+completed: 2026-12-23T16:50:39Z
+created: 2026-12-22T02:13:08Z
+id: 118
+priority: medium
+started: 2026-12-22T19:54:35Z
+status: done
+tags:
+- sdk
+- windows
+- testing
+title: 'SDK: removeTree in src/testing never retries, Bun 1.4.5 ignores fs.rm maxRetries'
+updated: 2026-12-23T16:50:39Z
+---
+
+Found in k117. Bun 1.4.5 parses maxRetries and retryDelay of fs.rm and never uses them (source-checked in node_fs.rs at bun-v1.4.5, executed on Linux with a forced EBUSY). removeTree in src/testing/env.ts therefore tries once, against its own comment; the comment on its 11 s in src/testing/conformance.ts is wrong too. The same options stand in test/gate/ (gate, claude-code, plugin, testing-isolation, support). The bootstrap suite got its own loop in bootstrap/test/lib/remove-tree.ts (k117). Do not copy its 19 s budget: consumers call cleanupAll in hooks with a default limit of 5 s, so a held file would turn a warning into a red test. Done: a bounded retry below that limit, comments true, a test that fails without the loop. Lanes: getty-bun-sdk-worker, getty-bun-sdk-test-writer.
+
+Committed 44e3625 on main (local, not pushed; agent-developer k45). removeTree retries itself, at most 2 s of waiting per cleanupAll for all trees; reviewed, Linux green. Open: Windows CI. test/testing/remove-tree.test.ts must pass in 'sdk checks (windows)', both Windows gate legs green without a 'cannot remove' line ('cleanup failed: Error: boom' in the sdk log is expected). The errors in the tests are injected; no test holds a real file on Windows.
+
+2026-12-23 16:50 Commit 44e3625; evidence recorded in 965b97c (both on main, local, not pushed). CI 51377697055 on f93573a, 25/25 jobs green: test/testing/remove-tree.test.ts, 13 of 13 (k118) rows passed in 'sdk checks (windows)'; both Windows gate legs 46 pass, 0 fail, no 'cannot remove' line. The errors were injected; a really held file was not tested.
