@@ -1,0 +1,15 @@
+---
+class: standard
+created: 2026-12-23T18:54:17Z
+id: 123
+priority: low
+status: backlog
+tags:
+- tests
+- windows
+title: 'bootstrap/test/hostile-cwd.test.ts: rm of getty-home between two steps has
+  no retry'
+updated: 2026-12-23T18:54:17Z
+---
+
+CI run 51407436302 on 0371c8c, job scenarios (windows pwsh): 'transpiler cache is off (k46) > installing first run' failed in its own set-up at hostile-cwd.test.ts:413, EBUSY on rm of getty-home right after the slot's bun ran. No product code involved. Use the retrying tree removal of k117 (6f2d41e) there and at any other plain recursive rm after a bun start. Done: no plain recursive rm of a tree a bun just ran from is left in bootstrap/test.
