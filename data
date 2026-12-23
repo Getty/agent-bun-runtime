@@ -1,0 +1,17 @@
+---
+class: standard
+created: 2026-12-23T16:50:57Z
+id: 122
+priority: low
+status: backlog
+tags:
+- docs
+- bootstrap
+title: Leftovers of the 0.3.6 preparation
+updated: 2026-12-23T16:50:57Z
+---
+
+- bootstrap/render-launcher.ts:236-238 still calls the called-label workaround "not checked here", although CI logs "the .cmd found its own directory (exit 0)" (check the log first).
+- The release checklist in docs/development.md lacks a step for evidence labels after green CI and for the status wording of docs/plan.md before publishing.
+- docs/sdk.md:543 says the CRLF conformance scenario has not run on Windows (check against the 'sdk checks (windows)' log).
+- Replacing a plugin's getty-bun.cmd of v0.2.0-v0.3.5 in place during a running call makes cmd.exe resume inside a rem line (derived), running the stray word "ine" as a command, looked up in the working directory first, then the starter a second time. Decide whether padding the file so that byte 690 is harmless is worth it.
