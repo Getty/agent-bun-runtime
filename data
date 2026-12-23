@@ -1,0 +1,20 @@
+---
+class: standard
+completed: 2026-12-23T16:50:51Z
+created: 2026-12-22T02:13:21Z
+id: 120
+priority: low
+started: 2026-12-22T19:54:42Z
+status: done
+tags:
+- windows
+- bootstrap
+title: 'Polyglot getty-bun.cmd: guard for an unset SystemRoot'
+updated: 2026-12-23T16:50:51Z
+---
+
+Found in k111. With SystemRoot unset the batch side runs \System32\WindowsPowerShell\v1.0\powershell.exe from the root of the current drive (derived, documented in bootstrap/README.md), so a program planted there would run. The launcher .cmd has a one-line "if not defined SystemRoot" guard; the same line fits the polyglot, plus a test row and a re-rendered consumer template. Lane: getty-bun-windows-worker.
+
+Committed f93573a on main (local, not pushed; agent-developer k45). Reviewed by both reviewers, Linux green. Open: Windows CI. The row 'cmd.exe: SystemRoot unset ... (k120)' in polyglot.test.ts must pass on the powershell and pwsh scenario legs; it has never run. Then drop the 'not run on Windows' labels in bootstrap/README.md (Polyglot), paths-platforms.md and Changes.
+
+2026-12-23 16:50 Commit f93573a; labels dropped in 965b97c (both on main, local, not pushed). CI 51377697055 on f93573a: the SystemRoot row and the guard-order row passed on 'scenarios (windows powershell)' and 'scenarios (windows pwsh)', 394 pass, 0 fail each.
