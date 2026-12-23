@@ -67,7 +67,7 @@ one `getty-bun: ` line on stderr and then serves a **stub**: an MCP server named
 the host ends the session. It does not exit before `initialize`, because Claude Code blocks
 a server that does for about 15 minutes; only without `awk` on PATH there is no stub, and it
 ends after the line with exit 1. On Windows `getty-bun.ps1 run-mcp` fails with
-one line, exit 1 (not supported in 0.3.5).
+one line, exit 1 (not supported in 0.3.6).
 
 On Windows: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
 "<plugin>\bootstrap\getty-bun.ps1" status` (same commands, same output, same exit codes;
@@ -244,7 +244,7 @@ the same `GETTY_HOME`, and read the `getty-bun: ` line.
   a HUP, INT or TERM ended the install; before 0.3.4 the line could be lost there (dash and
   BusyBox sh; bash for an INT). Exit 1; the stage is removed. Run `ensure` again.
 - **`getty-bun.cmd cannot tell its own directory …`** (Windows; a plugin's `getty-bun.cmd`
-  after 0.3.5, the user launcher's from 0.3.5): it found no
+  from 0.3.6, the user launcher's from 0.3.5): it found no
   `getty-bun.cmd` in the directory `cmd.exe` gave as its own. A plugin's was called by a
   quoted bare name through `PATH`, or renamed; the launcher's was renamed, or `cmd.exe`
   did not give it its directory. Call it by its full path and keep the name `getty-bun.cmd`.

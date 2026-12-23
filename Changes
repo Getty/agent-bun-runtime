@@ -1,12 +1,16 @@
 Revision history for agent-bun-runtime
 
 {{$NEXT}}
-  - Of the three starter files only getty-bun.cmd, the polyglot, changes
-    since 0.3.5; getty-bun.sh, getty-bun.ps1 and the Bun pin do not. Only
-    consumers that ship the polyglot re-render it for this change. The SDK has
-    no new exports. Coming from 0.3.4, 0.3.5's starters apply too: a test that
-    matches getty-bun.sh's exec line now expects "$entry_path", not
-    "$root/$entry".
+
+0.3.6     2026-12-23 18:12:37Z
+  - Release 0.3.6, npm tag latest. Of the three starter files only
+    getty-bun.cmd, the polyglot, changes since 0.3.5; getty-bun.sh,
+    getty-bun.ps1 and the Bun pin do not. Only consumers that ship the
+    polyglot re-render it for this change. The SDK has no new exports. Coming
+    from 0.3.4, 0.3.5's starters apply too: a test that matches
+    getty-bun.sh's exec line now expects "$entry_path", not "$root/$entry".
+    The shipped docs and skills describe 0.3.6: skilletor "ref" v0.3.6, the
+    SDK pin 0.3.6.
   - SDK: the processes it starts itself (the upgrade runner, the tool version
     probes of checkRequirements, the taskkill of killTree in the testing
     helpers) set windowsHide, so they should open no console window on
